@@ -12,6 +12,18 @@
     "detailsUrl": "https://opensourcecoder.com/models/qwen-qwen4-35b-a3b/"
   },
   {
+    "id": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+    "creator": "AtomicChat / Meta",
+    "license": "apache-2.0",
+    "use": "Uncensored long-context (1M) chat, coding and vision",
+    "hardwareHint": "Dual 12 GB GPUs (Q4_K_M / Q5_K_M) or 32 GB+ VRAM (Q8_0)",
+    "modelCard": "https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+    "revision": "8ef2a4b676103e8541a885c86f28203a9b0e49d4",
+    "checked": "2026-12-20",
+    "note": "Source-model license metadata checked (Apache-2.0, base meta-models/Muse-Glimmer-1.5-30B). Choose a compatible GGUF quantization for your VRAM; weights are not bundled.",
+    "detailsUrl": "https://opensourcecoder.com/models/atomicchat-muse-glimmer-1-5-30b-uncensored-gguf/"
+  },
+  {
     "id": "google/gemma-4-31B-it",
     "creator": "Google",
     "license": "apache-2.0",

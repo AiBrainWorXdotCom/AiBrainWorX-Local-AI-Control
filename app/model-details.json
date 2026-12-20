@@ -38,6 +38,44 @@
     "gated": false
   },
   {
+    "id": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+    "slug": "atomicchat-muse-glimmer-1-5-30b-uncensored-gguf",
+    "name": "Muse-Glimmer-1.5-30B Uncensored GGUF",
+    "creator": "AtomicChat / Meta",
+    "license": "apache-2.0",
+    "summary": "Abliterated GGUF quantizations (IQ2 through Q8_0 plus F16/BF16 vision mmproj) of Meta Muse-Glimmer-1.5-30B, a dense 30B hybrid-attention multimodal model supporting up to 1M context in llama.cpp.",
+    "features": [
+      "Dense 30B hybrid sliding/full attention (52 layers)",
+      "Up to 1,048,576 token context window",
+      "Multimodal text + image via included mmproj GGUF"
+    ],
+    "parameters": "30B dense",
+    "context": "1,048,576 tokens (backend-dependent)",
+    "contextNote": "Reported architecture/runtime capability. Long context requires quantized KV cache and compatible llama.cpp settings.",
+    "modality": "Text + vision",
+    "hardware": "Large GPU / dual 12 GB GPUs (Q4_K_M–Q5_K_M) or 32+ GB VRAM (Q8_0)",
+    "localNote": "Q5_K_M (18.45 GB) + F16 mmproj (3.58 GB) fits across dual 12 GB GPUs; Q8_0 (27.58 GB) needs 32 GB+ VRAM or partial RAM offload.",
+    "tested": "Source metadata, SHA-256 hashes, and revision verified against Hugging Face on 2026-12-20; verify exact local runtime build.",
+    "launcher": true,
+    "source": "https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+    "revision": "8ef2a4b676103e8541a885c86f28203a9b0e49d4",
+    "checked": "2026-12-20",
+    "benchmarks": [],
+    "licenseNote": "Apache-2.0 upstream weights (base: meta-models/Muse-Glimmer-1.5-30B). Keep upstream notices and verify exact downloaded GGUF hashes.",
+    "sources": [],
+    "detailsUrl": "https://opensourcecoder.com/models/atomicchat-muse-glimmer-1-5-30b-uncensored-gguf/",
+    "category": "text",
+    "integrationStatus": "Connect via llama.cpp (managed), Ollama, or LM Studio; verify local quantization",
+    "edgeCandidate": false,
+    "trainingWorkflow": "Separate dense LoRA workflow (optional rank-1 LoRA included in repo)",
+    "runtimes": [
+      "llama.cpp",
+      "Ollama",
+      "LM Studio"
+    ],
+    "gated": false
+  },
+  {
     "id": "google/gemma-4-31B-it",
     "slug": "google-gemma-4-31b-it",
     "name": "Gemma 4 31B Instruct",
