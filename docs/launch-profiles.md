@@ -1,6 +1,6 @@
 # Launch profiles and model settings
 
-Open **Profiles + prompts** in the launcher before opening a coding client. Name the
+Open **Settings → Profiles, Prompts & Bridges** in the Web UI Workstation before opening a coding client. Name the
 profile, choose an existing project folder and optionally select the Unreal
 engine folder containing `remote_execution.py`. The engine folder is unnecessary
 for ordinary coding. Save updates the current profile; Save as new creates one.
@@ -50,11 +50,11 @@ attention, open the intended editor project and verify its Python plugins and
 loopback remote-execution settings. A ready model does not prove an editor
 connection.
 
-**Portability means the launcher source can move.** On another Windows PC, run
-Setup to detect or install its separate dependencies and select its local paths.
+**Portability means the launcher source can move.** On another Windows or Linux PC, run
+`Setup.cmd` (Windows) or `./setup.sh` (Linux) to detect or install its separate dependencies and select its local paths.
 Never distribute your private config, client histories or prompts with the
 source ZIP. Model files remain separately licensed and can require substantial
-storage. A fresh-PC bootstrap has not been tested end to end.
+storage. A blank Windows 11 Sandbox Quick Start bootstrap (signed `python.org` install → `Setup.cmd` → `Launch.cmd` Web UI) has been verified; full multi-GB model downloads remain separate user-side tests.
 
 For model connections, local memory, chat and updates, see the
 [new features guide](models-memory-updates.md).

@@ -1,6 +1,6 @@
 # Update Center
 
-Choose **Updates → Check everything**. The operation runs outside the interface
+Choose **Settings → Update Center → Check Everything**. The operation runs outside the interface
 thread and reads public metadata. It never installs a package, downloads model
 weights, rewrites a skill, accepts a license or stops/restarts a running service.
 

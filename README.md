@@ -6,7 +6,7 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 
 **v0.4.0-alpha.6 · Windows & Linux source package · Made by AiBrainWorX**
 
-![AiBrainWorX Tactical AI Workstation Web UI — Vibe Code with embedded OpenCode Studio, Dual-GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](media/aibrainworx-webui-vibe-code.png)
+![AiBrainWorX Tactical AI Workstation Web UI — Vibe Code with embedded OpenCode Studio, GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](media/aibrainworx-webui-vibe-code.png)
 
 > **New — Fullscreen Dockable Sci-Fi Web UI Workstation (Windows & Linux):**
 > - **Windows:** Run `Launch.cmd` (or `app/Launcher.ps1 -Action WebUI`).
@@ -23,9 +23,9 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 ## December launcher update — Fullscreen Web UI Workstation
 
-Use the Windows desktop launcher for model and coding-client controls, or open the
-new loopback **dockable Web UI (`127.0.0.1:8085`)** with **4 resizable dock zones**
-(`Left`, `Main`, `Right`, `Bottom`), **5 instant presets**, and a **`+ Add Panel`** drawer. Layouts persist locally.
+`Launch.cmd` (Windows) and `./launch.sh` (Linux) now open the loopback
+**dockable Web UI (`127.0.0.1:8085`)** by default, featuring **4 resizable dock zones**
+(`Left`, `Main`, `Right`, `Bottom`), **6 instant presets**, and a **`+ Add Panel`** drawer. Layouts persist locally.
 
 | Workspace | What you can do |
 | --- | --- |
@@ -66,9 +66,9 @@ The launcher is a **portable source package** — no registry registration, no f
 
 1. **[Download the ZIP](https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control/archive/refs/heads/main.zip)**, right-click it in File Explorer → **Extract All**. Open the extracted folder containing `Setup.cmd` and `Launch.cmd` (do not run from inside the ZIP).
 2. **Run First-Time Setup:** Double-click **`Setup.cmd`** (or run `.\Setup.ps1 -CheckPrerequisites` for a read-only check).
-   - **Step 1** verifies **64-bit Python 3.10+** (with SQLite & `venv`) and **Node.js LTS**, offering official installs when missing (and skipping the optional shared `py.exe` launcher to avoid Windows installer error `1625`).
-   - **Step 2** lets you connect **Strata**, **Ollama**, **LM Studio**, or a local OpenAI-compatible server (**Basalt** and **`llama.cpp`** can also be configured right inside the Web UI). Large downloads never start unless you type `DOWNLOAD`.
-   - **Step 3–4** configure optional coding clients and your default workspace folder.
+   - **Step 1** verifies **64-bit Python 3.10+** (with SQLite & `venv`) — offering `winget` per-user install (skipping shared `py.exe` to avoid error `1625`) or a **direct signed `python.org` 3.12 installer fallback** when `winget` is missing (tested live in a blank Windows 11 Sandbox). **Node.js LTS** is optional and only needed if you opt into DeepSeek Harness / Codex CLI in Step 3.
+   - **Step 2** defaults to **1 — Web UI Workstation Quick Start** (zero downloads, zero mandatory model ID — configure **Basalt**, **`llama.cpp`**, **Ollama**, **LM Studio**, **Strata**, or **OpenCode** right inside the browser) plus an optional **Local Model Folder (`ModelRoots`)** prompt. Large Strata downloads never start unless you type `DOWNLOAD`.
+   - **Step 3–4** offer optional npm coding clients (press Enter/`n` to skip cleanly) and set your default workspace folder.
 3. **Launch the Workstation:** Double-click **`Launch.cmd`**. It starts the loopback Web UI server on **`http://127.0.0.1:8085`** and opens your browser automatically.
 4. **Add Your Local Model Folder & Start a Model:**
    - Click **`Settings`** (or **`Model Lab`**) → **`+ Browse Folder`** under **Local Model Folders (`ModelRoots`)** to add your `.basalt` / `.gguf` folder.
@@ -118,7 +118,7 @@ Full Linux instructions, NVIDIA/AMD/Intel GPU detection notes, and CLI commands 
 
 If an installation fails on Windows, read the last message, fix that prerequisite and rerun `Setup.cmd`. Existing downloads are retained. [Detailed Windows setup & common errors](docs/first-run.md).
 
-The model card shows **Stopped**, amber **Starting / Stopping**, and green **Running** states. Start is highlighted when available; Stop becomes active while an owned Strata model starts or runs. Loading does not freeze the window. Other backends remain controlled in their own apps. Shutdown verifies that the captured process tree exited, including when Windows reports a child that already ended.
+The **Model & OpenCode Control** card shows **Stopped**, amber **Starting / Stopping**, and green **Running** states. Start and Stop manage **Basalt (Ampere 1M)**, **`llama.cpp`**, and **Strata** across both Windows and Linux without freezing the UI; external servers (**Ollama**, **LM Studio**, compatible APIs) stay controlled in their own apps. Shutdown verifies that the captured process tree exited cleanly.
 
 Setup offers missing prerequisites from official sources and installs the official client packages into a separate app runtime when approved. When setup creates a new Strata Python environment, it installs and verifies Strata's official runtime requirements there. An existing incomplete environment is not silently changed. Large Strata model downloads need an explicit `DOWNLOAD` confirmation. The tested Coder files alone are approximately 58.4 GB, plus prepared data; other models differ.
 
@@ -185,10 +185,10 @@ benchmark suites remain available.
 
 ## Coding clients and local video handoff
 
-Choose **DeepSeek Harness**, **OpenCode Desktop**, or optional **Codex CLI** directly from **Workspace → Coding Client**:
+The **Vibe Code** preset embeds **OpenCode Studio** directly inside the workstation (with **Sync MCP** and **Desktop** launch buttons in `Model & OpenCode Control`). Optional **DeepSeek Harness** and **Codex CLI** remain supported when installed in Step 3 of setup:
 
-- **OpenCode Desktop:** **Sync config** updates `~/.config/opencode/opencode.json` with a timestamped backup first, preserves all existing MCP entries and unrelated providers, optionally registers a local MiniMax H3 MCP (`h3-local`) and `/render` command when configured in `config.local.json`, and reloads via `opencode-cli reload`. **Open OpenCode** launches the installed Desktop app.
-- **Local Video / GPU Handoff (MiniMax H3):** **Workspace** displays live ComfyUI loopback queue status (`8191` and optional isolated `8192`), GPU VRAM usage, and a **Free H3 VRAM** action that releases idle ComfyUI memory while refusing to interrupt active or queued renders. Managed dual-GPU Basalt startup checks H3 queue safety automatically so Basalt and H3 renders do not collide on GPU memory.
+- **OpenCode Studio & Desktop:** **Sync MCP** updates `~/.config/opencode/opencode.json` with a timestamped backup first, preserves all existing MCP entries and unrelated providers, optionally registers a local MiniMax H3 MCP (`h3-local`) and `/render` command when configured in `config.local.json`, and reloads via `opencode-cli reload`.
+- **Local Video / GPU Handoff (MiniMax H3):** The **MiniMax H3 GPU Handoff** panel (docked in `Telemetry Ops` or via `+ Add Panel`) displays live ComfyUI loopback queue status (`8191` and optional isolated `8192`), GPU VRAM usage, and a **Free H3 VRAM** action that releases idle ComfyUI memory while refusing to interrupt active or queued renders. Managed dual-GPU Basalt startup checks H3 queue safety automatically so Basalt and H3 renders do not collide on GPU memory.
 
 The settings service on **127.0.0.1:8082** forwards Chat Completions and Responses requests to the saved connection. Only loopback HTTP destinations are accepted. Ollama Responses calls must be stateless. Switching connections does not unload the old model; stop it in its owning app to release memory. Incoming client credentials are not forwarded; the service reads a configured environment-variable key instead. Other software on the PC can still access loopback services.
 
@@ -226,7 +226,7 @@ step, with candidate-side backups and no service restarts.
 
 ## Native Windows & Linux support
 
-This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `Launch.cmd`) and **64-bit Linux** (`./setup.sh` + `./launch.sh`) using the same loopback Web UI workstation (`app/web_ui.py`), with a pure-Python POSIX model lifecycle manager (`app/model_lifecycle.py`), Linux `/proc` host telemetry, NVIDIA `nvidia-smi` + AMD `rocm-smi` GPU detection, and `zenity`/`kdialog` native folder picking. See [Linux Setup Guide](docs/linux.md) for distro packages and SSH headless forwarding. Windows benchmark measurements are not Linux measurements — run the built-in Benchmark Arena on your own hardware.
+This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `Launch.cmd`) and **64-bit Linux** (`./setup.sh` + `./launch.sh`) using the same loopback Web UI workstation (`app/web_ui.py`), with a pure-Python POSIX model lifecycle manager (`app/model_lifecycle.py`), Linux `/proc` host telemetry, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows (`nvidia-smi`, `amd-smi`, native 64-bit `dxgi.dll`) and Linux (`nvidia-smi`, `amd-smi`, `rocm-smi`, kernel `/sys/class/drm` + `hwmon`), and `zenity`/`kdialog` native folder picking. See [Linux Setup Guide](docs/linux.md) for distro packages and SSH headless forwarding. Windows benchmark measurements are not Linux measurements — run the built-in Benchmark Arena on your own hardware.
 
 ## Small PCs through powerful workstations
 
@@ -281,25 +281,24 @@ Five fixed inspection operations cover project status, actor list, actor details
 
 The catalog includes six dataset preparation guides. Thirteen saved instruction templates cover coding, creative work, Unreal, tiny Android AI, Blender, LoRA, voice, vision and video/avatar planning. Android and Blender bridges are optional fixed inspection tools; they do not deploy apps, edit scenes or execute arbitrary scripts. Blender is separate from the avatar video workflow.
 
-In **Chat → Open video**, review a completed local MP4 inside the Chat panel using the Windows Media Player component when installed. Play/pause, seek, volume and fullscreen use its native controls. No video is uploaded or sent to the text model. Video model generation is not integrated yet. See [training and platform guide](docs/training-and-platforms.md) and [video workflow](docs/local-video.md).
+For local video + audio generation workflows (`MiniMax H3` REF2VA/FL2VA via ComfyUI `8191`/`8192`, plus `Wan 2.2` and `LTX-2.5` catalog entries), use the bundled `awx-local-video-h3` skill and the **MiniMax H3 GPU Handoff** panel. See [training and platform guide](docs/training-and-platforms.md) and [video workflow](docs/local-video.md).
 
 ## Verification
 
 ```powershell
-python Tests/test_control_runtime.py
-python Tests/test_desktop_features.py
-python Tests/test_platform_training.py
+python -m unittest discover -s Tests
 python bridge/test_unreal_mcp.py
 powershell -NoProfile -File Tests/Check-Scripts.ps1
 powershell -NoProfile -File Tests/Check-SetupPrerequisites.ps1
 powershell -NoProfile -File Tests/Check-SetupIsolation.ps1
-python -m unittest discover -s Tests -p test_setup_progress.py
+powershell -NoProfile -File Tests/Check-StrataRuntimeSetup.ps1
 powershell -NoProfile -File Tests/Check-ClientLaunch.ps1
 powershell -NoProfile -File Tests/Check-ModelLifecycle.ps1
+powershell -NoProfile -File Tests/Check-WorkflowCatalog.ps1
 python Tests/check_public_files.py
 ```
 
-Routing, credentials, discovery, streaming, memory, update handling and client preparation have local fake-API contract tests. Live Strata chat returned `PONG` through the new service. Ollama and LM Studio live generation, a fresh-PC bootstrap and live Unreal acceptance have **not** been completed. The new platform bridges were tested with mocks, not live Blender or physical-device inference. This remains an alpha source package.
+Routing, credentials, discovery, streaming, memory, update handling, Linux lifecycle, universal GPU probes, and client preparation have local automated contract tests (`174` Python tests + PowerShell suites). A blank Windows 11 Sandbox Quick Start bootstrap (signed `python.org` Python 3.12 install → `Setup.cmd` → `Launch.cmd` Web UI) has been verified end to end. Live Ollama, LM Studio, physical Linux/AMD/Intel GPU, and live Unreal/Blender runs remain separate user-side tests. This remains an alpha source package.
 
 The Windows prerequisite regression check executes local fixture programs for the Store alias, invalid/old/32-bit interpreters, Python launcher selectors, paths with spaces, probe timeouts, per-user discovery and successful/failed/declined installation flows. These simulate first-run failures without downloading or installing packages. Real installed-tool checks are also run; this does not claim a complete fresh-PC model download and installation.
 

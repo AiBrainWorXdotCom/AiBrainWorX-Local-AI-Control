@@ -69,7 +69,7 @@ embeddings and tiny vision/audio models. A catalog entry is not a certified
 Android artifact. Check architecture, format, ABI, preprocessing, context and
 RAM on the actual device. New Google Android LLM work should use the documented
 [LiteRT-LM workflow](https://developers.google.com/edge/litert-lm/android);
-the old MediaPipe LLM API is maintenance-only. The Windows launcher is not itself
+the old MediaPipe LLM API is maintenance-only. The launcher is not itself
 an Android app.
 
 ## Blender
@@ -92,7 +92,7 @@ has been claimed from the mocked contract tests.
 
 ## Skills and templates
 
-The bundled eight skills are original MIT workflows. Coding clients can use workflow_list and workflow_read to retrieve them through the managed training/workflow MCP server. The 13 instruction/profile
+The bundled nine original skills (13 catalog entries total, including `awx-local-video-h3`) are original MIT workflows. Coding clients can use `workflow_list` and `workflow_read` to retrieve them through the managed training/workflow MCP server. The 13 instruction/profile
 presets include Android, Blender, tiny LoRA, voice, vision/edge and video/avatar work. Loading a
 template does not enable training starts, accept a model license, download a
 checkpoint or create project files.

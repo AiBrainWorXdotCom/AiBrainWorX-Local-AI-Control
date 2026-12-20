@@ -1,9 +1,8 @@
 # Activity, service indicators and optional monitoring
 
-The Windows workspace has more room and labeled model/Harness status lights.
-The native Linux browser workspace has the same service indicators and an
-Activity page. A status color always has a text label; an unavailable backend
-is not shown as running. Closing the launcher does not stop its model.
+The **Fullscreen Dockable Web UI Workstation** (`Launch.cmd` on Windows, `./launch.sh` on Linux) includes live universal GPU (`NVIDIA`, `AMD`, `Intel`), CPU/RAM/storage, Basalt 1M / `llama.cpp`, and OpenCode session telemetry directly in its dockable panels. A status color always has a text label; an unavailable backend is not shown as running. Closing the browser does not stop a managed model server.
+
+For explicit read-only **process snapshots**, you can also enable the optional user plugin below:
 
 ## Enable the resource monitor
 
@@ -25,10 +24,7 @@ whole-machine scale. Missing measurements remain unavailable, including GPU
 process allocation on unsupported Windows drivers.
 
 The process table is a snapshot; light polls preserve it for the same reviewed
-plugin source. Strata CPU/RAM/decode readings are live only when the launcher
-already has that telemetry. Other connectors can show unavailable model metrics;
-the explicit process snapshot still works. The Linux UI currently has no Strata
-metrics poller, so it does not invent decode/first-token measurements.
+plugin source. Live Basalt, `llama.cpp`, GPU, and `/proc` host telemetry come directly from `app/telemetry_probe.py` on both Windows and Linux without inventing unavailable metrics.
 
 ## Enable, disable, remove and restore without a restart
 

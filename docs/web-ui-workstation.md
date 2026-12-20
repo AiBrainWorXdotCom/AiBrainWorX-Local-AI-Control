@@ -2,7 +2,7 @@
 
 The **AiBrainWorX Model Launcher** includes a zero-dependency, loopback-only Web UI (`app/web_ui.py` + `app/web/index.html`) designed as a dark, sci-fi tactical coding and telemetry workstation. It runs entirely on `127.0.0.1` using Python's built-in HTTP server — no Node build step, no hosted backend, and no cloud telemetry required.
 
-![Vibe Code preset with embedded OpenCode Studio, Dual-GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](../media/aibrainworx-webui-vibe-code.png)
+![Vibe Code preset with embedded OpenCode Studio, GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](../media/aibrainworx-webui-vibe-code.png)
 
 ## Quick Launch (Windows & Linux)
 

@@ -19,9 +19,9 @@ Step 1 checks the tools that run the launcher and coding clients:
 
 | Tool | Why it is needed | If setup offers installation |
 | --- | --- | --- |
-| 64-bit Python 3.10+ | Launcher services, SQLite memory and model integration | Type `y` for Python 3.12, or install manually below |
-| Node.js LTS with npm | DeepSeek Harness and the optional Codex CLI | Type `y` for Node.js LTS |
-| Git | Download Strata source, only when you select Strata | Type `y` if needed; you do not need to learn Git commands |
+| 64-bit Python 3.10+ (Required) | Web UI Workstation, SQLite memory, telemetry and model lifecycle | Type `y` for Python 3.12 via `winget`, or direct signed `python.org` installer when `winget` is missing |
+| Node.js LTS with npm (Optional) | Only if you install optional DeepSeek Harness / Codex CLI in Step 3 | Skipped automatically when you decline Step 3 (`N`); Web UI runs with Python only |
+| Git (Optional) | Download Strata source, only when you select Strata in Step 2 | Type `y` if needed; you do not need to learn Git commands |
 
 An offer ends in `[y/N]`: type `y` and press Enter to install. Pressing Enter
 without typing means **No**. Package-manager prompts/installer dialogs remain
@@ -42,10 +42,12 @@ probe and rejects the shortcut, old/32-bit versions and missing SQLite/venv.
 It can find a real registered/per-user interpreter without changing PATH or
 disabling Windows' app execution aliases.
 
-If Windows Package Manager is unavailable, you decline installation or it fails:
+When `winget` is unavailable (for example, in Windows Sandbox or fresh Windows 10/LTSC installs), `Setup.cmd` offers to download the official 64-bit **Python 3.12.10** installer directly from `python.org`, verifies the **Python Software Foundation** Authenticode signature, and installs it per-user without `py.exe`.
+
+If you decline automatic installation or it fails:
 
 1. Install a **64-bit** Python version from the [official Python downloads](https://www.python.org/downloads/windows/). Python 3.12 is the setup's preferred install target. Include **pip** and **venv**; selecting **Add Python to PATH** is helpful.
-2. Install [Node.js LTS](https://nodejs.org/) with npm and the installer PATH option.
+2. *(Optional, only for DeepSeek Harness / Codex CLI)* Install [Node.js LTS](https://nodejs.org/) with npm and the installer PATH option.
 3. Close the failed setup window and double-click `Setup.cmd` again.
 
 Or run these commands in PowerShell if `winget` is installed:
@@ -88,20 +90,17 @@ command is still blocked, stop and have the PC administrator approve/install
 Python. Setup does not disable policies, antivirus, SmartScreen or UAC, and it
 does not automatically retry as administrator.
 
-## 3. Choose a backend and model
+## 3. Choose a backend and optional model folder
 
-Step 2 asks which model server to use. Pick one:
+Step 2 asks how you want to configure your local model backend. Pick one:
 
-- **1 — Strata:** setup can reuse an installation or download the pinned official
-  Strata source. Follow the hardware check. Choose the tested Coder preset or
-  guided selection; review model terms and disk needs, then type `DOWNLOAD` only
-  if you want that model download. Loading/downloading can take time.
-- **2 — Ollama:** install Ollama separately, download a model in Ollama and start
-  it. Default API: `http://127.0.0.1:11434/v1`.
-- **3 — LM Studio:** install/load a model in LM Studio and turn on its local
-  server. Default API: `http://127.0.0.1:1234/v1`.
-- **4 — Compatible server:** start your installed llama.cpp/llama-swap server and
-  enter its actual loopback API and exact model ID.
+- **1 — Web UI Workstation Quick Start [Recommended]:** Zero downloads and no mandatory model ID. Finishes immediately so you can open the Web UI and configure **Basalt (Ampere 1M)**, **`llama.cpp`**, **Ollama**, **LM Studio**, **Strata**, or **OpenCode** visually inside **`Model Lab`** and **`Settings`**.
+- **2 — Ollama:** install Ollama separately, download a model in Ollama and start it. Default API: `http://127.0.0.1:11434/v1`.
+- **3 — LM Studio:** install/load a model in LM Studio and turn on its local server. Default API: `http://127.0.0.1:1234/v1`.
+- **4 — Basalt / `llama.cpp` / Compatible server:** connect a local OpenAI-compatible server (`http://127.0.0.1:8080/v1` or `8083/v1`) or configure managed binaries inside `Model Lab`.
+- **5 — Strata:** reuse an installation or download the pinned official Strata source. Follow the hardware check; type `DOWNLOAD` only if you want that model download.
+
+Step 2 also asks for an optional **Local Model Folder (`ModelRoots`)** (press Enter to skip and browse/add folders anytime under **`Settings → Local Model Folders & Paths`**).
 
 The large Strata IQ1_M Coder test used an RTX 3060 **12 GB**, **32 GB RAM** and an
 SSD. Allow roughly **120 GB free** for that preset's approximately 58.4 GB
@@ -111,16 +110,13 @@ For another backend, this setup does not download its app or model for you.
 
 ## 4. Finish and open your workspace
 
-Step 3 offers the official Harness/Codex client packages in this app's runtime.
+Step 3 offers optional DeepSeek Harness / Codex CLI npm packages (`[y/N]`; press Enter to skip cleanly without Node.js).
 Step 4 asks for a working project folder; an empty folder is fine. Unreal Engine
-is optional. Wait for **Setup complete** before opening `Launch.cmd`.
+is optional. Wait for **Setup complete**, then double-click **`Launch.cmd`** to open the **Fullscreen Dockable Web UI Workstation** at **`http://127.0.0.1:8085`**:
 
-1. On **Overview**, click **Start model** for Strata; wait for green **Running**.
-   Other backends are controlled in their own app. First loading may take minutes.
-2. Use **Chat** for a simple message. A green server badge is not a completed
-   generation test; a reply confirms the configured model is responding.
-3. For coding, choose **DeepSeek Harness**, click **Start**, wait for readiness,
-   then **Open chat**. Codex CLI is another client, not a requirement to use Harness.
+1. Click **`Settings`** → **`+ Browse Folder`** under **Local Model Folders (`ModelRoots`)** to add your `.basalt` or `.gguf` folder.
+2. Open **`Model Lab`** to configure **Basalt**, **`llama.cpp`**, **Strata**, **Ollama**, or **LM Studio**, click **`Save Profile`**, and click **`Start Model`** (for managed backends).
+3. Test replies in **`Direct Local Chat`**, run suites in **`Benchmark`**, or code in **`Vibe Code`** with embedded **OpenCode Studio**.
 
 If a step fails, read its final message, fix that prerequisite and rerun setup.
 Existing model files/downloads are retained. Do not share `config.local.json`,
@@ -128,30 +124,30 @@ private logs or client histories when asking for help.
 
 ## What setup looks like
 
-The following shortened, path-redacted text comes from an actual **isolated
-setup replay**. The replay used automated answers and reused Python, Node and
-previously installed test clients. It did not download model weights. Your
-choices and package-download output will differ.
+The following shortened, path-redacted excerpt shows the **Quick Start** setup flow (pressing Enter through defaults):
 
 ```text
 Step 1 of 4: Check and install prerequisites
-Python: OK (working 64-bit 3.10+).
+Python: working 64-bit Python 3.10+ found.
 
-Step 2 of 4: Choose your model server
-1: Strata (installed GGUF models)
-2: Ollama local server
-3: LM Studio local server
-4: llama.cpp / llama-swap local compatible server
+Step 2 of 4: Choose your local model backend
+1: Web UI Workstation Quick Start (configure Basalt, llama.cpp, Ollama, LM Studio or OpenCode inside the UI) [Recommended]
+2: Ollama local server (http://127.0.0.1:11434/v1)
+3: LM Studio local server (http://127.0.0.1:1234/v1)
+4: Basalt (Ampere 1M) / llama.cpp / local OpenAI-compatible server
+5: Strata (installed GGUF models)
+Quick Start selected: no model download required now.
 
-Step 3 of 4: Prepare coding clients
+Step 3 of 4: Optional terminal coding clients (DeepSeek Harness & Codex CLI)
+Skipping optional npm coding clients.
+
 Step 4 of 4: Choose your project and save local settings
-Setup complete. Open Launch.cmd to choose your coding workspace.
+Setup complete. Double-click Launch.cmd to open the Fullscreen Dockable Web UI Workstation (http://127.0.0.1:8085).
 ```
 
-After setup, open the launcher from `Launch.cmd`. The optional Update Center
-checks components for available updates. See the
-[workstation guide](launcher-workstation.md#1-start-the-desktop-or-web-ui) for
-the current desktop and browser views.
+After setup, double-click **`Launch.cmd`** to open the browser workstation. See the
+[workstation guide](launcher-workstation.md#1-start-the-workstation-web-ui) and
+[Web UI guide](web-ui-workstation.md) for the current views.
 
 ## Check prerequisites without installing anything
 

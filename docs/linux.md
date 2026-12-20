@@ -3,7 +3,7 @@
 The **AiBrainWorX Model Launcher** runs natively on **64-bit Linux** (Ubuntu, Debian, Fedora, Arch, Pop!_OS, Linux Mint, and WSL2) using the zero-dependency **Fullscreen Dockable Web UI Workstation** (`http://127.0.0.1:8085`) and our cross-platform Python model lifecycle controller (`app/model_lifecycle.py`).
 
 > [!NOTE]
-> The legacy WinForms desktop window (`Launch.cmd` / `app/Desktop.ps1`) is Windows-only. On Linux, `./launch.sh` launches the full dockable browser workstation with feature parity: local model folders, multi-GPU Basalt / `llama.cpp` / Strata / Ollama / LM Studio controls, live GPU + CPU/RAM/disk telemetry, Live Benchmark Arena, embedded OpenCode Studio + Remote Telemetry, Profiles & Prompts, Update Center, SQLite Project Memory, Skills, Diagnostics, and MiniMax H3 ComfyUI handoff.
+> Both Windows (`Launch.cmd`) and Linux (`./launch.sh`) default to the **Fullscreen Dockable Web UI Workstation** (`http://127.0.0.1:8085`) with full feature parity: local model folders, multi-GPU Basalt / `llama.cpp` / Strata / Ollama / LM Studio controls, live universal GPU + CPU/RAM/disk telemetry, Live Benchmark Arena, embedded OpenCode Studio + Remote Telemetry, Profiles & Prompts, Update Center, SQLite Project Memory, Skills, Diagnostics, and MiniMax H3 ComfyUI handoff. The legacy WinForms window (`app/Launcher.ps1 -Action Gui`) remains an optional Windows-only fallback.
 
 ---
 

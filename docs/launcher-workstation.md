@@ -1,7 +1,6 @@
 # AiBrainWorX Model Launcher workstation guide
 
-The December Windows source update brings model control, OpenCode, system
-telemetry, local benchmark suites, and MiniMax H3 GPU handoff into one workspace.
+The December Windows & Linux source update brings model control, embedded OpenCode Studio, universal GPU telemetry, local benchmark suites, full Web UI Settings, and MiniMax H3 GPU handoff into one dockable browser workspace (`Launch.cmd` on Windows, `./launch.sh` on Linux).
 Use a separate model runtime and install its weights before starting inference.
 The launcher source ZIP does not contain model weights or a standalone Windows executable.
 
@@ -20,7 +19,7 @@ Open `http://127.0.0.1:8085` in your browser (opens automatically on desktop). U
 
 ## 2. Pick a layout and arrange panels
 
-**Vibe Code**, **Benchmark**, **Telemetry Ops**, and **Model Lab** load layouts
+**Vibe Code**, **Benchmark**, **Telemetry Ops**, **Model Lab**, and **Settings** load layouts
 for different tasks. **Focus** reduces the panel count. Use **Add Panel** to
 choose a panel, then drag the title bar to move it between docks. The dividers
 resize the docks, and the browser keeps your layout on this origin.
@@ -44,14 +43,11 @@ capacity, and usable context and speed depend on available GPU memory and RAM.
 
 ![Model Lab with the catalog, profile settings, and a reply from the running local model](../media/aibrainworx-webui-model-lab.png)
 
-Select **OpenCode Desktop** in the Windows launcher or use the OpenCode panel in
-the Web UI. Start the model and wait for the server to respond. **Sync config**
+Use the embedded **OpenCode Studio** panel in **Vibe Code** (or click **Desktop** in `Model & OpenCode Control`). Start the model and wait for the server to respond. **Sync MCP**
 adds the current model profile to OpenCode and makes a backup before writing.
 Existing MCP entries and custom `/render` commands are preserved. A profile
 that collides with an OpenCode provider using another endpoint is rejected so
-the existing endpoint and credentials are preserved. Open or pair the local
-OpenCode workspace. DeepSeek Harness and Codex CLI are also available from the
-desktop launcher.
+the existing endpoint and credentials are preserved. Optional DeepSeek Harness and Codex CLI clients remain available when installed during setup.
 
 ## 4. Read telemetry and run benchmarks
 

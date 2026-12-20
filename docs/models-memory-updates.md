@@ -1,24 +1,26 @@
 # Models, memory and updates
 
-The v0.3 desktop sidebar separates everyday Chat, model connections, project
-Memory and update checking. These features share the saved project profile.
+The **Web UI Workstation** (`Model Lab` and `Settings` presets) organizes Direct Local Chat,
+multi-GPU model connections, SQLite project Memory, and read-only Update Center checking around
+your active project profile.
 
 ## Connect an existing model
 
-Strata uses an installed `strata-*.json` configuration. Ollama and LM Studio use
-their local APIs. The compatible option can connect a separately configured
-llama.cpp or llama-swap server. Refresh lists identifiers reported by the server;
-availability is not a claim that every model is loaded or supports agent tools.
+Managed backends (**Basalt (Ampere 1M)**, **`llama.cpp`**, and **Strata**) support start/stop
+directly from the launcher on both Windows and Linux. External servers (**Ollama**, **LM Studio**,
+and OpenAI-compatible servers such as `llama-swap`) use their local loopback APIs. Click
+**Scan Local & Live** in `Model Lab` to discover both live server models and offline `.basalt` /
+`.gguf` weights inside your configured `ModelRoots` folders.
 
 Save the exact identifier, context limit and capability declarations. The
-context setting does not change the server allocation. Leave reasoning at
+context setting does not change external server allocation. Leave reasoning at
 Server default unless the model and backend accept the explicit value. A
 non-reasoning model does not gain reasoning by selecting xhigh.
 
-The launcher controls Strata start/stop only. Switching connections does not
-unload another backend. Do that in its own app. Use local weights: a loopback
-endpoint can itself be configured to proxy cloud services. Ollama discovery
-excludes advertised cloud entries, but that cannot audit arbitrary proxies.
+Switching connections does not unload an external backend — stop Ollama or LM Studio
+in its own app to release memory. Use local weights: a loopback endpoint can itself
+be configured to proxy cloud services. Ollama discovery excludes advertised cloud entries,
+but that cannot audit arbitrary proxies.
 
 API keys are optional environment-variable names, not secret values in profiles.
 Set the variable before starting the settings service. External servers must
@@ -28,9 +30,10 @@ Ollama requires complete stateless Responses input histories.
 
 ## Explore the library
 
-33 source-model suggestions cover small text models, stories, learning, puzzles,
-writing and reasoning. The launcher includes readable summaries offline and
-links to [OpenSourceCoder.com model profiles](https://opensourcecoder.com/models/).
+**130 verified model profiles** (including **68 curated text, coding, and multimodal suggestions**)
+cover small edge models, coding, vision, video, TTS, ASR, embeddings, and reasoning — with cached
+organization logos in `Model Lab`. The launcher includes readable summaries offline and links to
+[OpenSourceCoder.com model profiles](https://opensourcecoder.com/models/).
 Original Hugging Face cards remain available for complete documentation/files.
 Names, creators, license metadata and reviewed revision IDs are retained.
 

@@ -1,7 +1,7 @@
 # Local video and personal avatars
 
-Use **Models → Browse model library → Video / Avatar** for source-reviewed video
-references. In **Profiles + prompts**, load the Video / personal avatar studio
+Use **Model Lab → Model Library → Video** for source-reviewed video
+references. In **Settings → Profiles, Prompts & Bridges**, load the **Video / personal avatar studio**
 template for a coding assistant planning the workflow. It does not install a
 renderer. Blender is a separate asset workflow, not part of this avatar setup.
 
@@ -54,17 +54,16 @@ currently no automatic render submission or render-completion attachment.
 ## MiniMax H3 and dual-GPU handoff
 
 When running a local MiniMax H3 ComfyUI backend (default loopback port `8191`,
-plus optional isolated `pi-H3` port `8192`), **Workspace → Local Video / GPU
-Handoff** reports live queue status, dual-GPU conflicts, and VRAM usage:
+plus optional isolated `pi-H3` port `8192`), **Telemetry Ops → MiniMax H3 GPU Handoff**
+(or **`+ Add Panel → MiniMax H3 GPU Handoff`**) reports live queue status, dual-GPU conflicts, and VRAM usage:
 
-- **Check H3 / GPU** queries `/system_stats` and `/queue` on loopback without
+- **Probe H3 / GPU** queries `/system_stats` and `/queue` on loopback without
   starting any process or render.
-- **Free H3 VRAM** (also available in **Chat → Open video**) sends `POST /free`
+- **Free H3 VRAM** sends `POST /free`
   only when ComfyUI has no running or pending jobs, releasing cached VRAM before
   starting a local LLM.
 - Managed dual-GPU **Basalt** startup checks H3 queue safety automatically and
   refuses to start while an H3 render is queued or active.
 - Configure optional paths (`H3ServerScript`, `H3McpPython`, `H3OutputDir`,
-  `H3ComfyPort`, `H3PiPort`) in private `config.local.json` so **OpenCode
-  Desktop → Sync config** can register `h3-local` while keeping all other MCP
+  `H3ComfyPort`, `H3PiPort`) under **`Settings → Local Model Folders & Paths`** (saved privately to `config.local.json`) so **Sync MCP** can register `h3-local` while keeping all other MCP
   servers untouched.
