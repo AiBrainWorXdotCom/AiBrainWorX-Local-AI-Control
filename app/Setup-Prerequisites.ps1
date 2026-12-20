@@ -107,28 +107,56 @@ function Require-AwxPython {
     Write-AwxPrerequisiteOutput 'A working 64-bit Python 3.10+ is required. A Microsoft Store shortcut alone is not Python.' -ForegroundColor Yellow
     Write-AwxPrerequisiteOutput 'Setup can install Python 3.12 for this Windows user, without changing the optional shared py.exe launcher.'
     Write-AwxPrerequisiteOutput 'No Microsoft account is required.'
-    if ((Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue) -and (Ask-Yes 'Install Python 3.12 using Windows Package Manager?')) {
-        # An existing all-user Python Launcher can make a per-user silent install
-        # request elevation and roll back with MSI 1625. The launcher is optional:
-        # we save/use the interpreter directly and leave shared py.exe untouched.
-        # --custom appends supported options, retaining winget's signed installer,
-        # hash validation and per-user installation defaults.
-        $installOutput=@()
-        $oldPreference=$ErrorActionPreference
-        try {
-            $ErrorActionPreference='Continue'
-            & winget.exe install --exact --id Python.Python.3.12 --source winget --architecture x64 --scope user --custom 'Include_launcher=0 InstallLauncherAllUsers=0' 2>&1 | Tee-Object -Variable installOutput | ForEach-Object { Write-AwxPrerequisiteOutput $_ }
-            $installExit=$LASTEXITCODE
-        } finally { $ErrorActionPreference=$oldPreference }
-        if ($installExit -ne 0) {
-            if (($installOutput -join "`n") -match '\b1625\b|0x80070659') {
-                throw 'Windows blocked Python installation (1625). Setup left Windows security policies unchanged. See docs/first-run.md: installer 1625, or ask the PC administrator for an approved Python installation.'
+    $wingetCmd = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($wingetCmd) {
+        if (Ask-Yes 'Install Python 3.12 using Windows Package Manager?') {
+            # An existing all-user Python Launcher can make a per-user silent install
+            # request elevation and roll back with MSI 1625. The launcher is optional:
+            # we save/use the interpreter directly and leave shared py.exe untouched.
+            # --custom appends supported options, retaining winget's signed installer,
+            # hash validation and per-user installation defaults.
+            $installOutput=@()
+            $oldPreference=$ErrorActionPreference
+            try {
+                $ErrorActionPreference='Continue'
+                & winget.exe install --exact --id Python.Python.3.12 --source winget --architecture x64 --scope user --custom 'Include_launcher=0 InstallLauncherAllUsers=0' 2>&1 | Tee-Object -Variable installOutput | ForEach-Object { Write-AwxPrerequisiteOutput $_ }
+                $installExit=$LASTEXITCODE
+            } finally { $ErrorActionPreference=$oldPreference }
+            if ($installExit -ne 0) {
+                if (($installOutput -join "`n") -match '\b1625\b|0x80070659') {
+                    throw 'Windows blocked Python installation (1625). Setup left Windows security policies unchanged. See docs/first-run.md: installer 1625, or ask the PC administrator for an approved Python installation.'
+                }
+                throw 'Python installation did not finish. See docs/first-run.md for the manual installation steps, then rerun Setup.cmd.'
             }
-            throw 'Python installation did not finish. See docs/first-run.md for the manual installation steps, then rerun Setup.cmd.'
+            Refresh-ProcessPath
+            $python = Find-AwxPython
+            if ($python) { Write-AwxPrerequisiteOutput 'Python: installation verified.' -ForegroundColor Green; return $python }
         }
-        Refresh-ProcessPath
-        $python = Find-AwxPython
-        if ($python) { Write-AwxPrerequisiteOutput 'Python: installation verified.' -ForegroundColor Green; return $python }
+    } elseif (Ask-Yes 'Windows Package Manager (winget) was not found. Download and install official 64-bit Python 3.12 directly from python.org?') {
+        $installerUrl = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe'
+        $installerPath = Join-Path ([IO.Path]::GetTempPath()) 'python-3.12.10-amd64.exe'
+        try {
+            Write-AwxPrerequisiteOutput 'Downloading official 64-bit Python 3.12.10 installer (~26 MB) from python.org...'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $installerUrl -OutFile $installerPath -UseBasicParsing
+            $sig = Get-AuthenticodeSignature -LiteralPath $installerPath
+            if ($sig.Status -ne 'Valid' -or -not ($sig.SignerCertificate -and $sig.SignerCertificate.Subject -match 'Python Software Foundation')) {
+                throw 'The downloaded Python installer failed official Python Software Foundation signature verification.'
+            }
+            Write-AwxPrerequisiteOutput 'Signature verified (Python Software Foundation). Installing Python 3.12 for this user...'
+            $proc = Start-Process -FilePath $installerPath -ArgumentList '/passive','InstallAllUsers=0','PrependPath=1','Include_launcher=0','InstallLauncherAllUsers=0','Include_pip=1','Include_test=0' -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+                if ($proc.ExitCode -eq 1625) {
+                    throw 'Windows blocked Python installation (1625). Setup left Windows security policies unchanged. See docs/first-run.md.'
+                }
+                throw "Official Python installer exited with code $($proc.ExitCode). See docs/first-run.md for manual steps."
+            }
+            Refresh-ProcessPath
+            $python = Find-AwxPython
+            if ($python) { Write-AwxPrerequisiteOutput 'Python: installation verified.' -ForegroundColor Green; return $python }
+        } finally {
+            if (Test-Path -LiteralPath $installerPath) { Remove-Item -LiteralPath $installerPath -Force -ErrorAction SilentlyContinue }
+        }
     }
     throw 'Install 64-bit Python from https://www.python.org/downloads/windows/ (include pip and venv). Close this window and rerun Setup.cmd. See docs/first-run.md. Existing files were kept.'
 }
