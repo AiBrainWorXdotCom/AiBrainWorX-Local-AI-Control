@@ -449,7 +449,22 @@ _TELE_CACHE: dict[str, object] = {'ts': 0.0, 'data': None}
 
 def _is_local_provider(provider_id: str) -> bool:
     p = (provider_id or '').lower()
-    return p in ('basalt', 'llama-local', 'strata-local', 'ollama-local', 'lmstudio-local', 'local-compatible', 'ollama', 'lmstudio') or 'local' in p
+    return (
+        p in (
+            'basalt', 'llama-local', 'strata-local', 'ollama-local', 'lmstudio-local',
+            'local-compatible', 'ollama', 'lmstudio', 'aibrainworx-active',
+        )
+        or p.startswith('aibrainworx')
+        or 'local' in p
+    )
+
+
+def _display_local_model_id(provider_id: str, model_id: str, active_model_id: str) -> str:
+    p = (provider_id or '').lower()
+    m = str(model_id or '')
+    if p == 'aibrainworx-active' and m in ('', 'current', 'aibrainworx-active') and active_model_id:
+        return active_model_id
+    return m
 
 
 def telemetry(config: dict, days: int = 0) -> dict:
@@ -463,6 +478,13 @@ def telemetry(config: dict, days: int = 0) -> dict:
         return dict(online=False, detail='OpenCode CLI not found.', latest=None, sessions=[], models=[], totals={}, tools={})
 
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    active_model_id = ''
+    try:
+        import control_core as _core
+        prof = _core.get_profile(_core.ensure_state(config))
+        active_model_id = str((prof.get('model') or {}).get('modelId') or '')
+    except Exception:
+        pass
     sessions_out = []
     latest = None
     try:
@@ -488,11 +510,12 @@ def telemetry(config: dict, days: int = 0) -> dict:
                     gen_n = out_n + reas_n
                     eff_tps = round(gen_n / dur_s, 1) if (dur_s and dur_s > 0.05 and gen_n > 0) else None
                     prov = str(m.get('providerID') or '')
+                    raw_mid = str(m.get('id') or '')
                     entry = dict(
                         id=str(s.get('id') or ''),
                         title=str(s.get('title') or 'Session')[:48],
                         provider=prov,
-                        modelId=str(m.get('id') or ''),
+                        modelId=_display_local_model_id(prov, raw_mid, active_model_id),
                         variant=str(m.get('variant') or ''),
                         isRemote=bool(prov and not _is_local_provider(prov)),
                         agent=str(s.get('agent') or ''),
@@ -547,9 +570,10 @@ def telemetry(config: dict, days: int = 0) -> dict:
                 rt = row.get('tokens') or {}
                 rc = rt.get('cache') or {}
                 prov = str(m.get('providerID') or '')
+                raw_mid = str(m.get('id') or '')
                 models_out.append(dict(
                     provider=prov,
-                    modelId=str(m.get('id') or ''),
+                    modelId=_display_local_model_id(prov, raw_mid, active_model_id),
                     variant=str(m.get('variant') or ''),
                     isRemote=bool(prov and not _is_local_provider(prov)),
                     steps=int(row.get('steps') or 0),

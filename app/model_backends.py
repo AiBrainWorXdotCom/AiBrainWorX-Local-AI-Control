@@ -297,6 +297,7 @@ def launch_spec(config, raw_model, validate_files=True):
             '-b', str(model['batchSize']),
             '-ub', str(model['ubatchSize']),
             '--jinja',
+            '--metrics',
         ]
         if model['tensorSplit']:
             args += ['--tensor-split', model['tensorSplit']]

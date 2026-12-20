@@ -622,6 +622,101 @@ class WebSecurityTests(unittest.TestCase):
                 self.assertEqual(d2['choices'][0]['message']['content'], 'used:high')
                 self.assertEqual(efforts_seen, ['medium', 'high', 'high'])
 
+    def test_universal_telemetry_and_monitor_for_non_basalt_backends(self):
+        import telemetry_probe
+
+        # 1. OpenCode provider classification & active model display
+        self.assertTrue(oc._is_local_provider('aibrainworx-active'))
+        self.assertTrue(oc._is_local_provider('llama-local'))
+        self.assertFalse(oc._is_local_provider('openai'))
+        self.assertEqual(
+            oc._display_local_model_id('aibrainworx-active', 'current', 'Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS'),
+            'Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS',
+        )
+
+        # 2. Live SSE capture + engine summary + request monitor on llama.cpp backend
+        class MockLlamaTelemetryServer(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == '/slots':
+                    raw = json.dumps([{'id': 0, 'n_ctx': 65536, 'is_processing': False, 'n_prompt_tokens': 8229}]).encode()
+                elif self.path == '/v1/models':
+                    raw = json.dumps({'data': [{'id': 'Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS'}]}).encode()
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                _ = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+                sse = (
+                    'data: {"choices":[{"index":0,"delta":{"reasoning_content":"Think"}}],"model":"Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS"}\n\n'
+                    'data: {"choices":[{"index":0,"delta":{"content":"All good!"}}],"model":"Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS"}\n\n'
+                    'data: {"choices":[{"index":0,"finish_reason":"stop","delta":{}}],"model":"Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS",'
+                    '"timings":{"cache_n":8000,"prompt_n":229,"prompt_per_second":210.5,"predicted_n":42,"predicted_per_second":51.3}}\n\n'
+                    'data: [DONE]\n\n'
+                ).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Content-Length', str(len(sse)))
+                self.end_headers()
+                self.wfile.write(sse)
+
+        telemetry_probe.clear_local_requests()
+        with tempfile.TemporaryDirectory() as tmpdir, mock_server(MockLlamaTelemetryServer) as upstream:
+            root = Path(tmpdir)
+            cfg_path = root / 'config.local.json'
+            cfg = dict(
+                StateRoot=str(root / 'state'),
+                WorkspaceRoot=str(root),
+                PythonExecutable=sys.executable,
+                HarnessEntry=__file__,
+                ModelBackend='llamacpp',
+                ModelBaseUrl=f'http://127.0.0.1:{upstream.server_port}/v1',
+                ModelId='Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS',
+            )
+            cfg_path.write_text(json.dumps(cfg), encoding='utf-8')
+            with mock_server(web_ui.make_handler(str(cfg_path))) as server:
+                conn = HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                payload = json.dumps({'model': 'aibrainworx-active', 'stream': True, 'messages': [{'role': 'user', 'content': 'just testing'}]}).encode()
+                conn.request('POST', '/active/v1/chat/completions', body=payload, headers={'Content-Type': 'application/json'})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                resp.read()
+                conn.close()
+
+            loaded_cfg = core.load_config(str(cfg_path))
+            profile = core.get_profile(core.ensure_state(loaded_cfg))
+            eng = telemetry_probe.probe_engine(loaded_cfg, profile)
+            self.assertTrue(eng['online'])
+            s = eng['summary']
+            self.assertEqual(s['decodeTps'], 51.3)
+            self.assertEqual(s['prefillTps'], 210.5)
+            self.assertEqual(s['kvUsed'], 8229)
+            self.assertEqual(s['kvMax'], 65536)
+            self.assertEqual(s['requestsTotal'], 1)
+            self.assertEqual(s['outputTokensTotal'], 42)
+            self.assertGreater(s['cacheHitPct'], 95.0)
+
+            mon = telemetry_probe.fetch_basalt_monitor(loaded_cfg, profile)
+            self.assertTrue(mon['online'])
+            self.assertEqual(mon['backend'], 'llamacpp')
+            self.assertEqual(len(mon['records']), 1)
+            self.assertEqual(mon['records'][0]['input'], 'just testing')
+            self.assertEqual(mon['records'][0]['output'], 'All good!')
+            self.assertEqual(mon['records'][0]['timings']['predicted_per_second'], 51.3)
+
+            cleared = telemetry_probe.clear_basalt_monitor(loaded_cfg, profile)
+            self.assertTrue(cleared['cleared'])
+            self.assertEqual(len(telemetry_probe.fetch_basalt_monitor(loaded_cfg, profile)['records']), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

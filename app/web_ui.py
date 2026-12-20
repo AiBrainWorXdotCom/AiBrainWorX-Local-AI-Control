@@ -13,6 +13,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 
@@ -679,31 +680,62 @@ def _chat_completion(config: dict, profile: dict, payload: dict) -> dict:
     target = urllib.parse.urlsplit(backends.local_url(base_url))
     live_id = _resolve_live_upstream_model_id(config, model)
     body['model'] = live_id or model['modelId']
+    req_effort = backends.get_payload_reasoning_effort(body)
     attempt_body = backends.prepare_reasoning_payload(base_url, body['model'], body)
     data = None
-    for attempt in range(3):
-        conn = HTTPConnection('127.0.0.1', target.port, timeout=180)
-        try:
-            conn.request('POST', f'{target.path}/chat/completions', json.dumps(attempt_body).encode('utf-8'), headers)
-            response = conn.getresponse()
-            if response.status != 200:
-                detail = response.read(2048).decode('utf-8', 'replace')
-                if response.status in (400, 422, 500) and attempt < 2:
-                    fixed = backends.recover_reasoning_payload(base_url, body['model'], attempt_body, detail)
-                    if fixed is not None:
-                        attempt_body = fixed
-                        continue
-                raise RuntimeError(f'Model HTTP {response.status}: {detail[:400]}')
-            max_bytes = 8 * 1024 * 1024
-            raw = response.read(max_bytes + 1)
-            if len(raw) > max_bytes:
-                raise RuntimeError('Local model output exceeds the response size limit.')
-            data = json.loads(raw)
-            break
-        except OSError as exc:
-            raise RuntimeError(f'Could not reach local model at {base_url}: {exc}') from exc
-        finally:
-            conn.close()
+    telemetry_probe.begin_local_request(model['backend'], target.port or 0)
+    try:
+        for attempt in range(3):
+            req_t0 = time.monotonic()
+            cap = telemetry_probe.StreamTelemetryCapture(req_t0)
+            conn = HTTPConnection('127.0.0.1', target.port, timeout=180)
+            try:
+                conn.request('POST', f'{target.path}/chat/completions', json.dumps(attempt_body).encode('utf-8'), headers)
+                response = conn.getresponse()
+                if response.status != 200:
+                    detail = response.read(2048).decode('utf-8', 'replace')
+                    if response.status in (400, 422, 500) and attempt < 2:
+                        fixed = backends.recover_reasoning_payload(base_url, body['model'], attempt_body, detail)
+                        if fixed is not None:
+                            attempt_body = fixed
+                            continue
+                    cap.feed(detail.encode('utf-8', 'replace'))
+                    telemetry_probe.record_local_request(
+                        backend=model['backend'],
+                        port=target.port or 0,
+                        model_id=body['model'],
+                        path='/v1/chat/completions',
+                        http_status=response.status,
+                        capture_result=cap.finish(),
+                        request_payload=attempt_body,
+                        reasoning_effort=req_effort,
+                        mapped_reasoning_effort=backends.get_payload_reasoning_effort(attempt_body) or None,
+                    )
+                    raise RuntimeError(f'Model HTTP {response.status}: {detail[:400]}')
+                max_bytes = 8 * 1024 * 1024
+                raw = response.read(max_bytes + 1)
+                if len(raw) > max_bytes:
+                    raise RuntimeError('Local model output exceeds the response size limit.')
+                cap.feed(raw)
+                telemetry_probe.record_local_request(
+                    backend=model['backend'],
+                    port=target.port or 0,
+                    model_id=body['model'],
+                    path='/v1/chat/completions',
+                    http_status=response.status,
+                    capture_result=cap.finish(),
+                    request_payload=attempt_body,
+                    reasoning_effort=req_effort,
+                    mapped_reasoning_effort=backends.get_payload_reasoning_effort(attempt_body) or None,
+                )
+                data = json.loads(raw)
+                break
+            except OSError as exc:
+                raise RuntimeError(f'Could not reach local model at {base_url}: {exc}') from exc
+            finally:
+                conn.close()
+    finally:
+        telemetry_probe.end_local_request(model['backend'], target.port or 0)
 
     choices = data.get('choices') or []
     msg = (choices[0].get('message') or {}) if choices else {}
@@ -838,66 +870,99 @@ def make_handler(config_path: str):
             upstream_target = route + ('?' + query if query else '')
             upstream_base = selected['baseUrl']
             live_model_id = str(payload.get('model') or selected['modelId'])
+            req_effort = backends.get_payload_reasoning_effort(payload)
             attempt_payload = backends.prepare_reasoning_payload(upstream_base, live_model_id, payload)
 
-            for attempt in range(3):
-                fwd_body = json.dumps(attempt_payload, ensure_ascii=False).encode('utf-8')
-                fwd_headers = dict(base_headers)
-                fwd_headers['Content-Length'] = str(len(fwd_body))
-                conn = HTTPConnection('127.0.0.1', target_url.port, timeout=600)
-                try:
-                    conn.request('POST', upstream_target, body=fwd_body, headers=fwd_headers)
-                    resp = conn.getresponse()
-                    if resp.status in (400, 422, 500) and attempt < 2 and backends.get_payload_reasoning_effort(attempt_payload):
-                        err_raw = resp.read(16384)
-                        err_txt = err_raw.decode('utf-8', 'replace')
-                        fixed = backends.recover_reasoning_payload(upstream_base, live_model_id, attempt_payload, err_txt)
-                        if fixed is not None:
-                            attempt_payload = fixed
-                            continue
-                        # Non-reasoning error: forward the exact error body we already read
+            telemetry_probe.begin_local_request(selected['backend'], target_url.port or 0)
+            try:
+                for attempt in range(3):
+                    req_t0 = time.monotonic()
+                    cap = telemetry_probe.StreamTelemetryCapture(req_t0)
+                    fwd_body = json.dumps(attempt_payload, ensure_ascii=False).encode('utf-8')
+                    fwd_headers = dict(base_headers)
+                    fwd_headers['Content-Length'] = str(len(fwd_body))
+                    conn = HTTPConnection('127.0.0.1', target_url.port, timeout=600)
+                    try:
+                        conn.request('POST', upstream_target, body=fwd_body, headers=fwd_headers)
+                        resp = conn.getresponse()
+                        if resp.status in (400, 422, 500) and attempt < 2 and backends.get_payload_reasoning_effort(attempt_payload):
+                            err_raw = resp.read(16384)
+                            err_txt = err_raw.decode('utf-8', 'replace')
+                            fixed = backends.recover_reasoning_payload(upstream_base, live_model_id, attempt_payload, err_txt)
+                            if fixed is not None:
+                                attempt_payload = fixed
+                                continue
+                            # Non-reasoning error: record and forward the exact error body we already read
+                            cap.feed(err_raw)
+                            telemetry_probe.record_local_request(
+                                backend=selected['backend'],
+                                port=target_url.port or 0,
+                                model_id=live_model_id,
+                                path=route,
+                                http_status=resp.status,
+                                capture_result=cap.finish(),
+                                request_payload=attempt_payload,
+                                reasoning_effort=req_effort,
+                                mapped_reasoning_effort=backends.get_payload_reasoning_effort(attempt_payload) or None,
+                            )
+                            self.send_response(resp.status)
+                            for k, v in resp.getheaders():
+                                if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
+                                    self.send_header(k, v)
+                            self.send_header('Content-Length', str(len(err_raw)))
+                            self.send_header('Cache-Control', 'no-store')
+                            self.send_header('Connection', 'close')
+                            self.end_headers()
+                            self.close_connection = True
+                            self.wfile.write(err_raw)
+                            return
                         self.send_response(resp.status)
                         for k, v in resp.getheaders():
                             if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
                                 self.send_header(k, v)
-                        self.send_header('Content-Length', str(len(err_raw)))
                         self.send_header('Cache-Control', 'no-store')
                         self.send_header('Connection', 'close')
                         self.end_headers()
                         self.close_connection = True
-                        self.wfile.write(err_raw)
+                        try:
+                            while True:
+                                chunk = resp.read(4096)
+                                if not chunk:
+                                    break
+                                cap.feed(chunk)
+                                self.wfile.write(chunk)
+                                self.wfile.flush()
+                        finally:
+                            telemetry_probe.record_local_request(
+                                backend=selected['backend'],
+                                port=target_url.port or 0,
+                                model_id=live_model_id,
+                                path=route,
+                                http_status=resp.status,
+                                capture_result=cap.finish(),
+                                request_payload=attempt_payload,
+                                reasoning_effort=req_effort,
+                                mapped_reasoning_effort=backends.get_payload_reasoning_effort(attempt_payload) or None,
+                            )
                         return
-                    self.send_response(resp.status)
-                    for k, v in resp.getheaders():
-                        if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
-                            self.send_header(k, v)
-                    self.send_header('Cache-Control', 'no-store')
-                    self.send_header('Connection', 'close')
-                    self.end_headers()
-                    self.close_connection = True
-                    while True:
-                        chunk = resp.read(4096)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-                    return
-                except OSError:
-                    self._send_json({
-                        'error': {
-                            'message': (
-                                f"Active launcher model '{selected['modelId']}' ({selected['backend']}) is not responding on "
-                                f"127.0.0.1:{target_url.port}. Click Start Model in the top-left panel first."
-                            ),
-                            'type': 'server_unavailable',
-                        }
-                    }, HTTPStatus.SERVICE_UNAVAILABLE)
-                    return
-                finally:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+                    except OSError:
+                        self._send_json({
+                            'error': {
+                                'message': (
+                                    f"Active launcher model '{selected['modelId']}' ({selected['backend']}) is not responding on "
+                                    f"127.0.0.1:{target_url.port}. Click Start Model in the top-left panel first."
+                                ),
+                                'type': 'server_unavailable',
+                            }
+                        }, HTTPStatus.SERVICE_UNAVAILABLE)
+                        return
+                    finally:
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+            finally:
+                telemetry_probe.end_local_request(selected['backend'], target_url.port or 0)
 
         def do_GET(self):
             parsed = urllib.parse.urlsplit(self.path)

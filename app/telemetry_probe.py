@@ -8,6 +8,7 @@ data off-machine.
 """
 from __future__ import annotations
 
+from collections import deque
 import ctypes
 from http.client import HTTPConnection
 import json
@@ -26,6 +27,307 @@ import model_backends as backends
 
 _CPU_LOCK = threading.Lock()
 _PREV_CPU: tuple[int, int, int] | None = None
+
+_LOCAL_REQ_LOCK = threading.Lock()
+_LOCAL_REQS: deque[dict] = deque(maxlen=60)
+_LOCAL_INFLIGHT: dict[tuple[str, int], int] = {}
+_LOCAL_REQ_SEQ = 0
+
+
+def begin_local_request(backend: str, port: int) -> None:
+    key = (str(backend or '').lower(), int(port or 0))
+    with _LOCAL_REQ_LOCK:
+        _LOCAL_INFLIGHT[key] = _LOCAL_INFLIGHT.get(key, 0) + 1
+
+
+def end_local_request(backend: str, port: int) -> None:
+    key = (str(backend or '').lower(), int(port or 0))
+    with _LOCAL_REQ_LOCK:
+        cur = _LOCAL_INFLIGHT.get(key, 0) - 1
+        if cur <= 0:
+            _LOCAL_INFLIGHT.pop(key, None)
+        else:
+            _LOCAL_INFLIGHT[key] = cur
+
+
+def _local_inflight_count(backend: str, port: int) -> int:
+    key = (str(backend or '').lower(), int(port or 0))
+    with _LOCAL_REQ_LOCK:
+        return int(_LOCAL_INFLIGHT.get(key, 0))
+
+
+def _extract_input_preview(payload: dict | None) -> str:
+    if not isinstance(payload, dict):
+        return ''
+    msgs = payload.get('messages')
+    if isinstance(msgs, list):
+        for item in reversed(msgs):
+            if not isinstance(item, dict) or item.get('role') != 'user':
+                continue
+            content = item.get('content')
+            if isinstance(content, str) and content.strip():
+                return content.strip()[:800]
+            if isinstance(content, list):
+                texts = [str(p.get('text') or '') for p in content if isinstance(p, dict) and p.get('text')]
+                if texts:
+                    return ' '.join(texts).strip()[:800]
+    inp = payload.get('input')
+    if isinstance(inp, str) and inp.strip():
+        return inp.strip()[:800]
+    return ''
+
+
+class StreamTelemetryCapture:
+    """Incrementally captures timings, usage, TTFT and bounded previews from OpenAI SSE or JSON responses."""
+
+    def __init__(self, start_ts: float | None = None):
+        self.start_ts = start_ts if start_ts is not None else time.monotonic()
+        self.first_token_ts: float | None = None
+        self._sse_buf = bytearray()
+        self._raw_head = bytearray()
+        self._is_sse = False
+        self.usage: dict = {}
+        self.timings: dict = {}
+        self.output_parts: list[str] = []
+        self.reasoning_parts: list[str] = []
+        self._out_len = 0
+        self._reas_len = 0
+        self.chunk_tokens = 0
+        self.model = ''
+        self.error = ''
+
+    def _consume_obj(self, obj: dict) -> None:
+        if not isinstance(obj, dict):
+            return
+        if isinstance(obj.get('model'), str) and obj['model']:
+            self.model = obj['model']
+        if isinstance(obj.get('usage'), dict) and obj['usage']:
+            self.usage = dict(obj['usage'])
+        if isinstance(obj.get('timings'), dict) and obj['timings']:
+            self.timings = dict(obj['timings'])
+        err = obj.get('error')
+        if isinstance(err, dict) and err.get('message'):
+            self.error = str(err['message'])[:600]
+        elif isinstance(err, str) and err:
+            self.error = err[:600]
+
+        choices = obj.get('choices')
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            c0 = choices[0]
+            delta = c0.get('delta') if isinstance(c0.get('delta'), dict) else None
+            msg = c0.get('message') if isinstance(c0.get('message'), dict) else None
+            src = delta if delta is not None else msg
+            if isinstance(src, dict):
+                txt = src.get('content')
+                reas = src.get('reasoning_content') if src.get('reasoning_content') is not None else src.get('reasoning')
+                has_tcall = bool(src.get('tool_calls'))
+                if (isinstance(txt, str) and txt) or (isinstance(reas, str) and reas) or has_tcall:
+                    if self.first_token_ts is None:
+                        self.first_token_ts = time.monotonic()
+                    if delta is not None:
+                        self.chunk_tokens += 1
+                if isinstance(txt, str) and txt and self._out_len < 1500:
+                    piece = txt[: 1500 - self._out_len]
+                    self.output_parts.append(piece)
+                    self._out_len += len(piece)
+                if isinstance(reas, str) and reas and self._reas_len < 1500:
+                    piece = reas[: 1500 - self._reas_len]
+                    self.reasoning_parts.append(piece)
+                    self._reas_len += len(piece)
+
+        # Responses API events
+        ev_type = str(obj.get('type') or '')
+        if ev_type in ('response.output_text.delta', 'response.reasoning_summary_text.delta'):
+            delta_s = obj.get('delta')
+            if isinstance(delta_s, str) and delta_s:
+                if self.first_token_ts is None:
+                    self.first_token_ts = time.monotonic()
+                self.chunk_tokens += 1
+                if 'reasoning' in ev_type and self._reas_len < 1500:
+                    piece = delta_s[: 1500 - self._reas_len]
+                    self.reasoning_parts.append(piece)
+                    self._reas_len += len(piece)
+                elif 'output_text' in ev_type and self._out_len < 1500:
+                    piece = delta_s[: 1500 - self._out_len]
+                    self.output_parts.append(piece)
+                    self._out_len += len(piece)
+        elif ev_type == 'response.completed' and isinstance(obj.get('response'), dict):
+            resp_obj = obj['response']
+            if isinstance(resp_obj.get('usage'), dict):
+                u = resp_obj['usage']
+                self.usage = {
+                    'prompt_tokens': u.get('input_tokens', u.get('prompt_tokens')),
+                    'completion_tokens': u.get('output_tokens', u.get('completion_tokens')),
+                    'total_tokens': u.get('total_tokens'),
+                }
+
+    def _drain_sse_lines(self, flush: bool = False) -> None:
+        while True:
+            nl = self._sse_buf.find(b'\n')
+            if nl < 0:
+                if not flush or not self._sse_buf:
+                    break
+                raw_line = bytes(self._sse_buf)
+                self._sse_buf.clear()
+            else:
+                raw_line = bytes(self._sse_buf[:nl])
+                del self._sse_buf[: nl + 1]
+            line = raw_line.decode('utf-8', 'replace').strip()
+            if not line.startswith('data:'):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == '[DONE]':
+                continue
+            try:
+                self._consume_obj(json.loads(payload))
+            except Exception:
+                pass
+
+    def feed(self, chunk: bytes) -> None:
+        if not chunk:
+            return
+        if len(self._raw_head) < 65536:
+            take = min(len(chunk), 65536 - len(self._raw_head))
+            self._raw_head.extend(chunk[:take])
+        if not self._is_sse and (b'data:' in chunk or self._raw_head.lstrip().startswith(b'data:')):
+            self._is_sse = True
+            self._sse_buf.extend(self._raw_head)
+            if len(chunk) > len(self._raw_head):
+                self._sse_buf.extend(chunk[len(self._raw_head):])
+            self._drain_sse_lines(False)
+        elif self._is_sse:
+            self._sse_buf.extend(chunk)
+            if len(self._sse_buf) > 512 * 1024:
+                del self._sse_buf[: len(self._sse_buf) - 131072]
+            self._drain_sse_lines(False)
+
+    def finish(self, end_ts: float | None = None) -> dict:
+        done_ts = end_ts if end_ts is not None else time.monotonic()
+        if self._is_sse:
+            self._drain_sse_lines(True)
+        elif self._raw_head:
+            txt = self._raw_head.decode('utf-8', 'replace').strip()
+            if txt.startswith('{'):
+                try:
+                    self._consume_obj(json.loads(txt))
+                except Exception:
+                    pass
+            elif txt:
+                self.error = txt[:600]
+
+        wallclock_s = round(max(0.0, done_ts - self.start_ts), 3)
+        first_token_s = round(max(0.0, self.first_token_ts - self.start_ts), 3) if self.first_token_ts is not None else None
+
+        usage = dict(self.usage)
+        timings = dict(self.timings)
+
+        prompt_tok = usage.get('prompt_tokens')
+        if prompt_tok is None and timings:
+            p_n = timings.get('prompt_n')
+            c_n = timings.get('cache_n')
+            if isinstance(p_n, (int, float)) or isinstance(c_n, (int, float)):
+                prompt_tok = int((p_n or 0) + (c_n or 0))
+                usage['prompt_tokens'] = prompt_tok
+
+        comp_tok = usage.get('completion_tokens')
+        if comp_tok is None and isinstance(timings.get('predicted_n'), (int, float)):
+            comp_tok = int(timings['predicted_n'])
+            usage['completion_tokens'] = comp_tok
+        elif comp_tok is None and self.chunk_tokens > 0:
+            comp_tok = int(self.chunk_tokens)
+            usage['completion_tokens'] = comp_tok
+
+        if usage.get('total_tokens') is None and (prompt_tok is not None or comp_tok is not None):
+            usage['total_tokens'] = int(prompt_tok or 0) + int(comp_tok or 0)
+
+        if timings.get('predicted_per_second') is None and isinstance(comp_tok, (int, float)) and comp_tok > 0:
+            gen_s = max(0.05, (done_ts - self.first_token_ts) if self.first_token_ts is not None else wallclock_s)
+            if gen_s > 0.0:
+                timings['predicted_per_second'] = round(float(comp_tok) / gen_s, 2)
+        if timings.get('prompt_per_second') is None and isinstance(prompt_tok, (int, float)) and prompt_tok > 0 and first_token_s and first_token_s > 0.02:
+            timings['prompt_per_second'] = round(float(prompt_tok) / first_token_s, 2)
+
+        return {
+            'model': self.model,
+            'usage': usage,
+            'timings': timings,
+            'wallclock_s': wallclock_s,
+            'first_token_s': first_token_s,
+            'output': ''.join(self.output_parts),
+            'reasoning': ''.join(self.reasoning_parts),
+            'error': self.error,
+        }
+
+
+def record_local_request(
+    *,
+    backend: str,
+    port: int,
+    model_id: str,
+    path: str,
+    http_status: int,
+    capture_result: dict,
+    request_payload: dict | None = None,
+    reasoning_effort: str = '',
+    mapped_reasoning_effort: str | None = None,
+) -> dict:
+    """Record a completed local inference request for Engine Monitor & API Request Monitor across all backends."""
+    global _LOCAL_REQ_SEQ
+    with _LOCAL_REQ_LOCK:
+        _LOCAL_REQ_SEQ += 1
+        rec_id = f'loc-{_LOCAL_REQ_SEQ}'
+        rec = {
+            'id': rec_id,
+            'ts': int(time.time() * 1000),
+            'backend': str(backend or 'compatible').lower(),
+            'port': int(port or 0),
+            'model': str(capture_result.get('model') or model_id or ''),
+            'path': str(path or '/v1/chat/completions'),
+            'http_status': int(http_status or 0),
+            'wallclock_s': capture_result.get('wallclock_s'),
+            'first_token_s': capture_result.get('first_token_s'),
+            'usage': capture_result.get('usage') or {},
+            'timings': capture_result.get('timings') or {},
+            'input': _extract_input_preview(request_payload),
+            'reasoning': capture_result.get('reasoning') or '',
+            'output': capture_result.get('output') or '',
+            'error': capture_result.get('error') or None,
+        }
+        if reasoning_effort or mapped_reasoning_effort is not None:
+            rec['reasoning_effort'] = {
+                'requested': reasoning_effort or None,
+                'applied': mapped_reasoning_effort,
+            }
+        _LOCAL_REQS.appendleft(rec)
+        return rec
+
+
+def clear_local_requests(backend: str | None = None) -> int:
+    bk = (backend or '').lower().strip()
+    with _LOCAL_REQ_LOCK:
+        if not bk:
+            n = len(_LOCAL_REQS)
+            _LOCAL_REQS.clear()
+            return n
+        kept = [r for r in _LOCAL_REQS if str(r.get('backend') or '').lower() != bk]
+        removed = len(_LOCAL_REQS) - len(kept)
+        _LOCAL_REQS.clear()
+        _LOCAL_REQS.extend(kept)
+        return removed
+
+
+def _local_records_for(backend: str, port: int | None = None) -> list[dict]:
+    bk = str(backend or '').lower()
+    with _LOCAL_REQ_LOCK:
+        items = list(_LOCAL_REQS)
+    out = []
+    for r in items:
+        if str(r.get('backend') or '').lower() != bk:
+            continue
+        if port and int(r.get('port') or 0) not in (0, int(port)):
+            continue
+        out.append(r)
+    return out
 
 
 class _FILETIME(ctypes.Structure):
@@ -652,56 +954,168 @@ def probe_engine(config: dict, profile: dict | None) -> dict:
         info['summary'] = summary
         return info
 
-    # llama.cpp / strata / external OpenAI-compatible
+    # llama.cpp / strata / ollama / lmstudio / external OpenAI-compatible
     slots = _loopback_json(port, '/slots', timeout=1.2)
     props = _loopback_json(port, '/props', timeout=1.2)
     models = _loopback_json(port, '/v1/models', timeout=1.2)
-    if slots is not None or props is not None or models is not None:
+    metrics_raw = ''
+    try:
+        code, raw = _loopback_http(port, 'GET', '/metrics', None, timeout=1.0)
+        if code == 200:
+            metrics_raw = raw
+    except Exception:
+        pass
+    prom = _parse_prometheus(metrics_raw) if metrics_raw else {}
+    if slots is not None or props is not None or models is not None or prom:
         info['online'] = True
     info['slots'] = slots
     info['status'] = props
-    summary = {}
+    info['metrics'] = prom
+
+    model_cfg = (profile or {}).get('model') or {}
+    summary: dict = {}
+    kv_max = None
+    kv_used = None
     if isinstance(slots, list):
         summary['slotCount'] = len(slots)
         summary['activeSlots'] = sum(1 for s in slots if isinstance(s, dict) and s.get('is_processing'))
         if slots and isinstance(slots[0], dict):
-            summary['kvMax'] = slots[0].get('n_ctx')
+            s0 = slots[0]
+            kv_max = s0.get('n_ctx')
+            for kv_key in ('n_past', 'n_prompt_tokens', 'n_prompt_tokens_processed', 'n_prompt_tokens_cache'):
+                val = s0.get(kv_key)
+                if isinstance(val, (int, float)) and val > 0:
+                    kv_used = max(int(kv_used or 0), int(val))
+    if kv_max is None:
+        ctx_cfg = model_cfg.get('contextWindow')
+        if isinstance(ctx_cfg, int) and ctx_cfg > 0:
+            kv_max = ctx_cfg
     if isinstance(models, dict) and models.get('data'):
-        summary['modelId'] = models['data'][0].get('id')
+        d0 = models['data'][0] if isinstance(models['data'][0], dict) else {}
+        summary['modelId'] = d0.get('id')
+        if kv_max is None:
+            meta = d0.get('meta') if isinstance(d0.get('meta'), dict) else {}
+            if isinstance(meta.get('n_ctx'), int):
+                kv_max = meta['n_ctx']
+
+    if model_cfg.get('kvMode'):
+        summary['kvQuant'] = str(model_cfg['kvMode']).upper()
+
+    decode_tps = None
+    prefill_tps = None
+    out_tokens_total = None
+    if prom:
+        if prom.get('llamacpp:predicted_tokens_seconds'):
+            decode_tps = round(float(prom['llamacpp:predicted_tokens_seconds']), 1)
+        if prom.get('llamacpp:prompt_tokens_seconds'):
+            prefill_tps = round(float(prom['llamacpp:prompt_tokens_seconds']), 1)
+        if prom.get('llamacpp:tokens_predicted_total') is not None:
+            out_tokens_total = int(prom['llamacpp:tokens_predicted_total'])
+        if prom.get('llamacpp:kv_cache_usage_ratio') is not None and kv_max:
+            ratio_toks = int(round(float(prom['llamacpp:kv_cache_usage_ratio']) * float(kv_max)))
+            if ratio_toks > int(kv_used or 0):
+                kv_used = ratio_toks
+        if prom.get('llamacpp:requests_processing'):
+            summary['activeSlots'] = max(int(summary.get('activeSlots') or 0), int(prom['llamacpp:requests_processing']))
+
+    # Merge live requests recorded through the launcher's Active Model Router & Local Chat
+    local_recs = _local_records_for(backend, port)
+    inflight = _local_inflight_count(backend, port)
+    if local_recs:
+        ok_recs = [r for r in local_recs if int(r.get('http_status') or 0) == 200]
+        latest = ok_recs[0] if ok_recs else local_recs[0]
+        tm = latest.get('timings') if isinstance(latest.get('timings'), dict) else {}
+        us = latest.get('usage') if isinstance(latest.get('usage'), dict) else {}
+        if tm.get('predicted_per_second') is not None:
+            decode_tps = round(float(tm['predicted_per_second']), 1)
+        if tm.get('prompt_per_second') is not None:
+            prefill_tps = round(float(tm['prompt_per_second']), 1)
+        if latest.get('first_token_s') is not None:
+            summary['ttftS'] = round(float(latest['first_token_s']), 2)
+        p_n = tm.get('prompt_n')
+        c_n = tm.get('cache_n')
+        if isinstance(p_n, (int, float)) and isinstance(c_n, (int, float)) and (p_n + c_n) > 0:
+            summary['cacheHitPct'] = round(100.0 * float(c_n) / float(p_n + c_n), 1)
+        req_tot_tok = int(us.get('total_tokens') or (int(us.get('prompt_tokens') or 0) + int(us.get('completion_tokens') or 0)))
+        if req_tot_tok > 0 and (kv_used is None or kv_used == 0):
+            kv_used = req_tot_tok
+        local_out = sum(
+            int(((r.get('usage') or {}).get('completion_tokens')) or ((r.get('timings') or {}).get('predicted_n')) or 0)
+            for r in ok_recs
+        )
+        summary['requestsTotal'] = len(local_recs)
+        out_tokens_total = max(int(out_tokens_total or 0), local_out)
+
+    busy = bool(int(summary.get('activeSlots') or 0) > 0 or inflight > 0)
+    if inflight > 0 and not summary.get('activeSlots'):
+        summary['activeSlots'] = inflight
+    summary.update({
+        'state': 'busy' if busy else ('ready' if info['online'] else 'offline'),
+        'busy': busy,
+        'decodeTps': decode_tps,
+        'prefillTps': prefill_tps,
+        'kvUsed': kv_used if kv_used is not None else 0,
+        'kvMax': kv_max,
+        'outputTokensTotal': out_tokens_total,
+    })
     info['summary'] = summary
     return info
 
 
 def fetch_basalt_monitor(config: dict, profile: dict | None) -> dict:
     backend, port = engine_port(config, profile)
-    if backend != 'basalt':
-        return dict(online=False, backend=backend, records=[], detail='API Request Monitor is active when Basalt is selected and running.')
-    if not _port_open(port):
-        return dict(online=False, backend=backend, port=port, records=[], detail=f'Basalt is not responding on port {port}. Start Basalt to inspect live requests.')
-    data = _loopback_json(port, '/api/monitor', timeout=2.0)
-    if data is None:
-        return dict(online=False, backend=backend, port=port, records=[], detail=f'Basalt is not responding on port {port}. Start Basalt to inspect live requests.')
-    if isinstance(data, list):
-        return dict(online=True, backend=backend, port=port, records=data)
-    if isinstance(data, dict):
-        records = data.get('records') or data.get('requests') or data.get('items') or []
-        return dict(online=True, backend=backend, port=port, records=records, raw=data)
-    return dict(online=True, backend=backend, port=port, records=[])
+    local_recs = _local_records_for(backend, port)
+    if backend == 'basalt':
+        if not _port_open(port):
+            return dict(
+                online=bool(local_recs), backend=backend, port=port, source='active-router' if local_recs else 'basalt',
+                records=local_recs,
+                detail=f'Basalt is not responding on port {port}. Start Basalt to inspect live requests.',
+            )
+        data = _loopback_json(port, '/api/monitor', timeout=2.0)
+        if data is None:
+            return dict(
+                online=True, backend=backend, port=port, source='active-router',
+                records=local_recs,
+                detail=f'LIVE ACTIVE ROUTER STREAM (BASALT :{port})',
+            )
+        if isinstance(data, list):
+            return dict(online=True, backend=backend, port=port, source='basalt', records=data or local_recs)
+        if isinstance(data, dict):
+            records = data.get('records') or data.get('requests') or data.get('items') or []
+            return dict(online=True, backend=backend, port=port, source='basalt', records=records or local_recs, raw=data)
+        return dict(online=True, backend=backend, port=port, source='basalt', records=local_recs)
+
+    port_up = _port_open(port)
+    label = backend.upper()
+    return dict(
+        online=bool(port_up or local_recs),
+        backend=backend,
+        port=port,
+        source='active-router',
+        records=local_recs,
+        detail=(
+            f'LIVE ACTIVE ROUTER STREAM ({label} :{port})'
+            if port_up
+            else f'{label} is stopped on port {port}. Start the model to inspect live requests.'
+        ),
+    )
 
 
 def clear_basalt_monitor(config: dict, profile: dict | None) -> dict:
     backend, port = engine_port(config, profile)
-    if backend != 'basalt':
-        raise RuntimeError('Switch to the Basalt backend to clear the Basalt monitor.')
-    code, raw = _loopback_http(port, 'POST', '/api/monitor/clear', {}, timeout=3.0)
-    if code not in (200, 204):
-        raise RuntimeError(f'Basalt monitor clear returned HTTP {code}: {raw[:200]}')
-    return dict(cleared=True, detail='Cleared Basalt API request monitor.')
+    clear_local_requests(backend)
+    if backend == 'basalt' and _port_open(port):
+        code, raw = _loopback_http(port, 'POST', '/api/monitor/clear', {}, timeout=3.0)
+        if code not in (200, 204):
+            raise RuntimeError(f'Basalt monitor clear returned HTTP {code}: {raw[:200]}')
+    return dict(cleared=True, detail=f'Cleared {backend} API request monitor.')
 
 
 def fetch_basalt_logs(config: dict, profile: dict | None) -> dict:
     backend, port = engine_port(config, profile)
-    if backend == 'basalt' and _port_open(port):
+    port_up = _port_open(port)
+    if backend == 'basalt' and port_up:
         try:
             code, raw = _loopback_http(port, 'GET', '/api/logs', None, timeout=2.0)
             if code == 200:
@@ -716,12 +1130,12 @@ def fetch_basalt_logs(config: dict, profile: dict | None) -> dict:
     # Fallback to local stdout/stderr log file for managed backends
     state_root = Path(config.get('StateRoot', ''))
     logs_dir = state_root / 'logs'
-    for candidate in (f'{backend}-{port}-stderr.log', f'{backend}-{port}-stdout.log', 'strata-stderr.log'):
+    for candidate in (f'{backend}.log', f'{backend}-{port}-stderr.log', f'{backend}-{port}-stdout.log', 'strata-stderr.log'):
         lp = logs_dir / candidate
         if lp.is_file():
             try:
                 text = lp.read_text(encoding='utf-8', errors='replace')
-                return dict(online=False, source=candidate, lines=text.splitlines()[-150:])
+                return dict(online=port_up, source=candidate, lines=text.splitlines()[-150:])
             except OSError:
                 pass
     return dict(online=False, source='none', lines=['No live engine logs available yet. Start the model to stream logs.'])

@@ -523,10 +523,10 @@ const PANELS = {
   runtime:         { title: 'Model & OpenCode Control',  group: 'Coding & Runtime',  desc: 'Start/Stop Basalt, llama.cpp or Strata + OpenCode sync' },
   noca_agent:      { title: 'NOCA Computer Agent',       group: 'Coding & Runtime',  desc: 'Model-agnostic native desktop control (~2s start) preconfigured for Unreal Engine & Blender + MCP', grow: true },
   benchmark:       { title: 'Live Benchmark Arena',      group: 'Benchmark & Testing', desc: 'Live GSM8K, MMLU-Pro, MATH, IFEval, Needle & Speed bench + Leaderboard', grow: true },
-  basalt_engine:   { title: 'Basalt 1M Engine Monitor',  group: 'Monitor & Telemetry', desc: 'Live tok/s, KV cache, MTP accept %, VRAM/Peer expert hits' },
-  opencode_tele:   { title: 'OpenCode Remote Telemetry', group: 'Monitor & Telemetry', desc: 'Live tok/s, latency, tokens, cost & tool success for remote & local OpenCode models' },
+  basalt_engine:   { title: 'Local Engine Monitor',      group: 'Monitor & Telemetry', desc: 'Live tok/s, prefill, KV cache, TTFT, slots & backend metrics for all local models' },
+  opencode_tele:   { title: 'OpenCode Session Telemetry',group: 'Monitor & Telemetry', desc: 'Live tok/s, latency, tokens, cost & tool success for local & remote OpenCode models' },
   gpu_matrix:      { title: 'GPU Thermal Matrix',        group: 'Monitor & Telemetry', desc: 'Auto-detected NVIDIA, AMD & Intel GPU VRAM, thermals, watts & sparklines' },
-  basalt_requests: { title: 'Basalt API Request Monitor',group: 'Monitor & Telemetry', desc: 'Live prompt, reasoning, tool-call & response inspector' },
+  basalt_requests: { title: 'API Request Monitor',       group: 'Monitor & Telemetry', desc: 'Live prompt, reasoning, timings & response inspector for all local models' },
   basalt_logs:     { title: 'Engine Live Log Stream',    group: 'Monitor & Telemetry', desc: 'Real-time Basalt / backend engine logs' },
   sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
   h3_handoff:      { title: 'MiniMax H3 GPU Handoff',    group: 'Monitor & Telemetry', desc: 'ComfyUI 8191/8192 queues, dual-GPU lock & Free VRAM' },
@@ -1651,14 +1651,17 @@ function renderBasaltEnginePanel() {
   const dec = sum.decodeTps != null ? Number(sum.decodeTps).toFixed(1) : '--';
   const pre = sum.prefillTps != null ? Number(sum.prefillTps).toFixed(1) : '--';
   const kvUsed = sum.kvUsed != null ? Number(sum.kvUsed).toLocaleString() : '0';
-  const kvMax = sum.kvMax != null ? Number(sum.kvMax).toLocaleString() : '1,048,576';
+  const kvMax = sum.kvMax != null ? Number(sum.kvMax).toLocaleString() : (engBk === 'basalt' ? '1,048,576' : '--');
   const kvPct = (sum.kvUsed && sum.kvMax) ? Math.min(100, (100 * sum.kvUsed / sum.kvMax)) : 0;
   const kvPctStr = kvPct > 0 && kvPct < 1 ? kvPct.toFixed(1) : Math.round(kvPct);
   const vramHit = sum.vramHitPct != null ? Math.round(sum.vramHitPct) + '%' : '--';
   const peerHit = sum.peerHitPct != null ? Math.round(sum.peerHitPct) + '%' : '--';
   const mtpStr = sum.mtpAcceptPct != null ? sum.mtpAcceptPct + '%' : '--';
+  const ttftStr = sum.ttftS != null ? Number(sum.ttftS).toFixed(2) + 's' : '--';
+  const cacheHitStr = sum.cacheHitPct != null ? Math.round(sum.cacheHitPct) + '%' : '--';
   const reqCount = sum.requestsTotal != null ? sum.requestsTotal : '--';
   const outToks = sum.outputTokensTotal != null ? Number(sum.outputTokensTotal).toLocaleString() : '--';
+  const isBasalt = engBk === 'basalt';
 
   if (S.basaltNativeMode && online && eng.monitorPageUrl) {
     body.innerHTML = `
@@ -1678,8 +1681,13 @@ function renderBasaltEnginePanel() {
       <div class="kpi"><div class="kpi-lbl">Prefill Speed</div><div class="kpi-val hero cyan">${pre}<span class="kpi-unit">tok/s</span></div></div>
     </div>
     <div class="kpi-mini-row">
-      <div class="kpi"><div class="kpi-lbl">MTP Accept / Slots</div><div class="kpi-val">${mtpStr} <span class="kpi-unit">· ${sum.activeSlots ?? 0}/${sum.slotCount ?? '-'}</span></div></div>
-      <div class="kpi"><div class="kpi-lbl">Expert Hit (VRAM / Peer)</div><div class="kpi-val">${vramHit} <span class="kpi-unit">/ ${peerHit}</span></div></div>
+      ${isBasalt ? `
+        <div class="kpi"><div class="kpi-lbl">MTP Accept / Slots</div><div class="kpi-val">${mtpStr} <span class="kpi-unit">· ${sum.activeSlots ?? 0}/${sum.slotCount ?? '-'}</span></div></div>
+        <div class="kpi"><div class="kpi-lbl">Expert Hit (VRAM / Peer)</div><div class="kpi-val">${vramHit} <span class="kpi-unit">/ ${peerHit}</span></div></div>
+      ` : `
+        <div class="kpi"><div class="kpi-lbl">TTFT / Active Slots</div><div class="kpi-val">${ttftStr} <span class="kpi-unit">· ${sum.activeSlots ?? 0}/${sum.slotCount ?? '-'}</span></div></div>
+        <div class="kpi"><div class="kpi-lbl">Prompt Cache / KV</div><div class="kpi-val">${cacheHitStr} <span class="kpi-unit">${sum.kvQuant ? '· ' + esc(sum.kvQuant) : 'hit'}</span></div></div>
+      `}
     </div>
     <div class="sub-card">
       <div class="row between mono" style="font-size:12px;">
@@ -1704,21 +1712,27 @@ function renderBasaltEnginePanel() {
   $('btnBasaltModeToggle').addEventListener('click', () => { S.basaltNativeMode = true; renderBasaltEnginePanel(); });
 }
 
-// 5. BASALT API REQUEST MONITOR
+// 5. UNIVERSAL LOCAL API REQUEST MONITOR
 function renderBasaltRequestsPanel() {
   const body = $('wbody-basalt_requests');
   if (!body) return;
   const data = S.monitorData;
   const recs = (data && data.records) || [];
+  const bk = ((data && data.backend) || (S.overview && S.overview.state && S.overview.state.active && S.overview.state.active.model && S.overview.state.active.model.backend) || 'basalt').toLowerCase();
+  const monTitles = { basalt: 'Basalt API Request Monitor', llamacpp: 'llama.cpp API Request Monitor', strata: 'Strata API Request Monitor', ollama: 'Ollama API Request Monitor', lmstudio: 'LM Studio Request Monitor', compatible: 'Local API Request Monitor' };
+  if ($('wtitle-basalt_requests')) $('wtitle-basalt_requests').textContent = monTitles[bk] || 'API Request Monitor';
   if ($('wsub-basalt_requests')) $('wsub-basalt_requests').textContent = `${recs.length} REQS`;
   if ($('wled-basalt_requests')) $('wled-basalt_requests').className = 'led ' + (data && data.online ? 'green' : '');
+  const streamLbl = data && data.online
+    ? (data.source === 'basalt' ? 'LIVE /api/monitor STREAM' : esc(data.detail || `LIVE ACTIVE ROUTER (${bk.toUpperCase()})`))
+    : esc((data && data.detail) || 'Waiting for active local model...');
 
   body.innerHTML = `
     <div class="row between" style="margin-bottom:6px;">
-      <span class="mono muted" style="font-size:10px;">${data && data.online ? 'LIVE /api/monitor STREAM' : esc((data && data.detail) || 'Waiting for Basalt...')}</span>
+      <span class="mono muted" style="font-size:10px;">${streamLbl}</span>
       <div class="row">
         <button class="hud-btn" id="btnMonRefresh">Refresh</button>
-        <button class="hud-btn danger" id="btnMonClear" ${!(data && data.online) ? 'disabled' : ''}>Clear</button>
+        <button class="hud-btn danger" id="btnMonClear" ${!(recs.length || (data && data.online)) ? 'disabled' : ''}>Clear</button>
       </div>
     </div>
     <div id="monList">${recs.length ? recs.slice(0, 25).map((r, i) => {
@@ -1735,12 +1749,12 @@ function renderBasaltRequestsPanel() {
       const dur = r.wallclock_s != null ? `${Number(r.wallclock_s).toFixed(2)}s` : (r.duration_ms ? (r.duration_ms / 1000).toFixed(2) + 's' : '');
       return `<div class="req-row" data-rid="${esc(id)}">
         <div class="row between">
-          <span><strong style="color:${status===200?'var(--emerald)':'var(--cyan)'};">${esc(status)}</strong> ${esc(route)}</span>
+          <span><strong style="color:${status===200?'var(--emerald)':'var(--cyan)'};">${esc(status)}</strong> ${esc(route)}${r.model ? ` <span class="muted" style="font-size:10px;">· ${esc(String(r.model).slice(0, 28))}</span>` : ''}</span>
           <span class="muted"><strong style="color:var(--emerald);">${esc(tps)}</strong> ${esc(toks)} · ${esc(dur)}</span>
         </div>
-        ${open ? `<div class="req-detail">${esc(JSON.stringify({ usage: r.usage, timings: r.timings, first_token_s: r.first_token_s, error: r.error, input: r.input, reasoning: r.reasoning, output: r.output }, null, 2))}</div>` : ''}
+        ${open ? `<div class="req-detail">${esc(JSON.stringify({ model: r.model, backend: r.backend, reasoning_effort: r.reasoning_effort, usage: r.usage, timings: r.timings, first_token_s: r.first_token_s, error: r.error, input: r.input, reasoning: r.reasoning, output: r.output }, null, 2))}</div>` : ''}
       </div>`;
-    }).join('') : '<div class="muted mono" style="font-size:11px;">No recorded API requests yet. Send a prompt in OpenCode or Local Chat while Basalt is running.</div>'}</div>
+    }).join('') : '<div class="muted mono" style="font-size:11px;">No recorded API requests yet. Send a prompt in OpenCode Studio or Direct Local Chat.</div>'}</div>
   `;
   $('btnMonRefresh').addEventListener('click', pollBasaltMonitor);
   $('btnMonClear').addEventListener('click', async () => {
