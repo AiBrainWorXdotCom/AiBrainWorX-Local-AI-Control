@@ -670,27 +670,40 @@ def _chat_completion(config: dict, profile: dict, payload: dict) -> dict:
     if profile.get('overrideSampling'):
         body['temperature'] = float(profile.get('temperature', 0.2))
         body['top_p'] = float(profile.get('topP', 0.9))
+    if model.get('reasoningEffort'):
+        body['reasoning_effort'] = model['reasoningEffort']
     headers = {'Content-Type': 'application/json'}
     api_key = model.get('apiKey') or ''
     if api_key:
         headers['Authorization'] = f'Bearer {api_key}'
     target = urllib.parse.urlsplit(backends.local_url(base_url))
-    conn = HTTPConnection('127.0.0.1', target.port, timeout=180)
-    try:
-        conn.request('POST', f'{target.path}/chat/completions', json.dumps(body).encode('utf-8'), headers)
-        response = conn.getresponse()
-        if response.status != 200:
-            detail = response.read(400).decode('utf-8', 'replace')
-            raise RuntimeError(f'Model HTTP {response.status}: {detail}')
-        max_bytes = 8 * 1024 * 1024
-        raw = response.read(max_bytes + 1)
-        if len(raw) > max_bytes:
-            raise RuntimeError('Local model output exceeds the response size limit.')
-        data = json.loads(raw)
-    except OSError as exc:
-        raise RuntimeError(f'Could not reach local model at {base_url}: {exc}') from exc
-    finally:
-        conn.close()
+    live_id = _resolve_live_upstream_model_id(config, model)
+    body['model'] = live_id or model['modelId']
+    attempt_body = backends.prepare_reasoning_payload(base_url, body['model'], body)
+    data = None
+    for attempt in range(3):
+        conn = HTTPConnection('127.0.0.1', target.port, timeout=180)
+        try:
+            conn.request('POST', f'{target.path}/chat/completions', json.dumps(attempt_body).encode('utf-8'), headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                detail = response.read(2048).decode('utf-8', 'replace')
+                if response.status in (400, 422, 500) and attempt < 2:
+                    fixed = backends.recover_reasoning_payload(base_url, body['model'], attempt_body, detail)
+                    if fixed is not None:
+                        attempt_body = fixed
+                        continue
+                raise RuntimeError(f'Model HTTP {response.status}: {detail[:400]}')
+            max_bytes = 8 * 1024 * 1024
+            raw = response.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise RuntimeError('Local model output exceeds the response size limit.')
+            data = json.loads(raw)
+            break
+        except OSError as exc:
+            raise RuntimeError(f'Could not reach local model at {base_url}: {exc}') from exc
+        finally:
+            conn.close()
 
     choices = data.get('choices') or []
     msg = (choices[0].get('message') or {}) if choices else {}
@@ -817,48 +830,74 @@ def make_handler(config_path: str):
                 self._send_json({'error': {'message': 'Active model cannot target the Web UI port.'}}, HTTPStatus.BAD_GATEWAY)
                 return
 
-            fwd_body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
             hop = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'content-length', 'host', 'origin', 'accept-encoding', 'authorization', 'cookie'}
-            fwd_headers = {k: v for k, v in self.headers.items() if k.lower() not in hop}
-            fwd_headers.update(backends.headers(selected))
-            fwd_headers['Content-Type'] = 'application/json'
-            fwd_headers['Content-Length'] = str(len(fwd_body))
-            fwd_headers['Accept-Encoding'] = 'identity'
+            base_headers = {k: v for k, v in self.headers.items() if k.lower() not in hop}
+            base_headers.update(backends.headers(selected))
+            base_headers['Content-Type'] = 'application/json'
+            base_headers['Accept-Encoding'] = 'identity'
             upstream_target = route + ('?' + query if query else '')
+            upstream_base = selected['baseUrl']
+            live_model_id = str(payload.get('model') or selected['modelId'])
+            attempt_payload = backends.prepare_reasoning_payload(upstream_base, live_model_id, payload)
 
-            conn = HTTPConnection('127.0.0.1', target_url.port, timeout=600)
-            try:
-                conn.request('POST', upstream_target, body=fwd_body, headers=fwd_headers)
-                resp = conn.getresponse()
-                self.send_response(resp.status)
-                for k, v in resp.getheaders():
-                    if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
-                        self.send_header(k, v)
-                self.send_header('Cache-Control', 'no-store')
-                self.send_header('Connection', 'close')
-                self.end_headers()
-                self.close_connection = True
-                while True:
-                    chunk = resp.read(4096)
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
-            except OSError:
-                self._send_json({
-                    'error': {
-                        'message': (
-                            f"Active launcher model '{selected['modelId']}' ({selected['backend']}) is not responding on "
-                            f"127.0.0.1:{target_url.port}. Click Start Model in the top-left panel first."
-                        ),
-                        'type': 'server_unavailable',
-                    }
-                }, HTTPStatus.SERVICE_UNAVAILABLE)
-            finally:
+            for attempt in range(3):
+                fwd_body = json.dumps(attempt_payload, ensure_ascii=False).encode('utf-8')
+                fwd_headers = dict(base_headers)
+                fwd_headers['Content-Length'] = str(len(fwd_body))
+                conn = HTTPConnection('127.0.0.1', target_url.port, timeout=600)
                 try:
-                    conn.close()
-                except Exception:
-                    pass
+                    conn.request('POST', upstream_target, body=fwd_body, headers=fwd_headers)
+                    resp = conn.getresponse()
+                    if resp.status in (400, 422, 500) and attempt < 2 and backends.get_payload_reasoning_effort(attempt_payload):
+                        err_raw = resp.read(16384)
+                        err_txt = err_raw.decode('utf-8', 'replace')
+                        fixed = backends.recover_reasoning_payload(upstream_base, live_model_id, attempt_payload, err_txt)
+                        if fixed is not None:
+                            attempt_payload = fixed
+                            continue
+                        # Non-reasoning error: forward the exact error body we already read
+                        self.send_response(resp.status)
+                        for k, v in resp.getheaders():
+                            if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
+                                self.send_header(k, v)
+                        self.send_header('Content-Length', str(len(err_raw)))
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                        self.close_connection = True
+                        self.wfile.write(err_raw)
+                        return
+                    self.send_response(resp.status)
+                    for k, v in resp.getheaders():
+                        if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
+                            self.send_header(k, v)
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    self.close_connection = True
+                    while True:
+                        chunk = resp.read(4096)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    return
+                except OSError:
+                    self._send_json({
+                        'error': {
+                            'message': (
+                                f"Active launcher model '{selected['modelId']}' ({selected['backend']}) is not responding on "
+                                f"127.0.0.1:{target_url.port}. Click Start Model in the top-left panel first."
+                            ),
+                            'type': 'server_unavailable',
+                        }
+                    }, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                finally:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
         def do_GET(self):
             parsed = urllib.parse.urlsplit(self.path)

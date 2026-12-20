@@ -164,14 +164,44 @@ def make_server(config, port=8082, upstream_port=None):
                         ctx, prompt_count = backend.preflight(request)
                         request, _ = fit_request(request, prompt_tokens=prompt_count, server_context=ctx,
                                                  profile_limit=profile['maxOutputTokens'], context_ceiling=selected['contextWindow'])
+                    request = backends.prepare_reasoning_payload(selected['baseUrl'], selected['modelId'], request)
                     body = json.dumps(request, ensure_ascii=False).encode('utf-8')
-                connection = HTTPConnection('127.0.0.1', upstream_port or target_url.port, timeout=600 if post else 3)
-                headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS | {'host', 'origin', 'accept-encoding','authorization','cookie'}}
-                headers.update(backends.headers(selected))
-                headers['Accept-Encoding'] = 'identity'
+                base_headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS | {'host', 'origin', 'accept-encoding','authorization','cookie'}}
+                base_headers.update(backends.headers(selected))
+                base_headers['Accept-Encoding'] = 'identity'
                 target = route + ('?' + parsed.query if parsed.query else '')
-                connection.request('POST' if post else 'GET', target, body, headers)
-                upstream = connection.getresponse()
+                attempt_req = request if post else None
+                attempt_body = body
+                for attempt in range(3):
+                    connection = HTTPConnection('127.0.0.1', upstream_port or target_url.port, timeout=600 if post else 3)
+                    req_headers = dict(base_headers)
+                    if post and attempt_body is not None:
+                        req_headers['Content-Length'] = str(len(attempt_body))
+                    connection.request('POST' if post else 'GET', target, attempt_body, req_headers)
+                    upstream = connection.getresponse()
+                    if (post and upstream.status in (400, 422, 500) and attempt < 2
+                            and attempt_req and backends.get_payload_reasoning_effort(attempt_req)):
+                        err_raw = upstream.read(16384)
+                        err_txt = err_raw.decode('utf-8', 'replace')
+                        fixed = backends.recover_reasoning_payload(selected['baseUrl'], selected['modelId'], attempt_req, err_txt)
+                        if fixed is not None:
+                            connection.close()
+                            connection = None
+                            attempt_req = fixed
+                            attempt_body = json.dumps(attempt_req, ensure_ascii=False).encode('utf-8')
+                            continue
+                        self.send_response(upstream.status)
+                        response_started = True
+                        for key, value in upstream.getheaders():
+                            if key.lower() not in HOP_HEADERS:
+                                self.send_header(key, value)
+                        self.send_header('Content-Length', str(len(err_raw)))
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                        self.close_connection = True
+                        self.wfile.write(err_raw)
+                        return
+                    break
                 self.send_response(upstream.status)
                 response_started = True
                 for key, value in upstream.getheaders():

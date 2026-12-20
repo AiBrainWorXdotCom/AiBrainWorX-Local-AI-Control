@@ -621,3 +621,142 @@ def status(config, profile):
     except (OSError, ValueError, TypeError):
         return dict(ready=False, backend=model['backend'], modelId=model['modelId'],
                     detail='Local server unavailable. Start it and refresh the model list.')
+
+
+# ---------------------------------------------------------------------------
+# Universal reasoning_effort compatibility guard (works across all local models)
+# ---------------------------------------------------------------------------
+_REASONING_RANK = {
+    'none': 0,
+    'off': 0,
+    'minimal': 1,
+    'low': 2,
+    'medium': 3,
+    'high': 4,
+    'xhigh': 5,
+    'max': 6,
+}
+_REASONING_CACHE: dict[tuple[str, str], list[str]] = {}
+
+
+def get_payload_reasoning_effort(payload: dict) -> str:
+    """Extract requested reasoning effort from chat/completions, Responses, or chat_template_kwargs."""
+    if not isinstance(payload, dict):
+        return ''
+    top = payload.get('reasoning_effort')
+    if isinstance(top, str) and top.strip():
+        return top.strip().lower()
+    rs = payload.get('reasoning')
+    if isinstance(rs, dict) and isinstance(rs.get('effort'), str) and rs['effort'].strip():
+        return rs['effort'].strip().lower()
+    ctk = payload.get('chat_template_kwargs')
+    if isinstance(ctk, dict) and isinstance(ctk.get('reasoning_effort'), str) and ctk['reasoning_effort'].strip():
+        return ctk['reasoning_effort'].strip().lower()
+    return ''
+
+
+def apply_reasoning_effort(payload: dict, effort: str | None) -> dict:
+    """Return a copy of payload with reasoning_effort mapped to `effort` or stripped when `effort is None`."""
+    out = deepcopy(payload)
+    if effort:
+        if 'reasoning_effort' in out:
+            out['reasoning_effort'] = effort
+        if isinstance(out.get('reasoning'), dict) and 'effort' in out['reasoning']:
+            out['reasoning']['effort'] = effort
+        if isinstance(out.get('chat_template_kwargs'), dict) and 'reasoning_effort' in out['chat_template_kwargs']:
+            out['chat_template_kwargs']['reasoning_effort'] = effort
+        return out
+
+    out.pop('reasoning_effort', None)
+    if isinstance(out.get('reasoning'), dict):
+        out['reasoning'].pop('effort', None)
+        if not out['reasoning']:
+            out.pop('reasoning', None)
+    if isinstance(out.get('chat_template_kwargs'), dict):
+        out['chat_template_kwargs'].pop('reasoning_effort', None)
+        if not out['chat_template_kwargs']:
+            out.pop('chat_template_kwargs', None)
+    return out
+
+
+def parse_supported_reasoning_levels(error_text: str) -> list[str] | None:
+    """Inspect a 400/422/500 upstream error.
+
+    Returns:
+      - non-empty list[str]: exact supported levels parsed from the error (e.g. ['low', 'high', 'xhigh'])
+      - empty list []: error rejected reasoning_effort without listing valid levels (caller should strip it)
+      - None: error is unrelated to reasoning_effort
+    """
+    low = (error_text or '').lower()
+    if 'reasoning_effort' not in low and 'reasoning.effort' not in low and 'reasoning effort' not in low:
+        return None
+    indicators = (
+        'not supported', 'unsupported', 'expected one of', 'supported levels',
+        'must be one of', 'allowed values', 'valid values', 'invalid', 'unknown',
+        'unrecognized', 'extra_forbidden', 'not allowed', 'chat template',
+    )
+    if not any(tok in low for tok in indicators):
+        return None
+
+    m = re.search(
+        r'(?:supported levels?|expected one of|must be one of|allowed values?|valid values?|one of)\s*[:=]\s*([^\n.;}"\]]+)',
+        low,
+    )
+    if m:
+        tokens = re.findall(r'[a-z0-9_-]+', m.group(1))
+        valid = [t for t in dict.fromkeys(tokens) if t in _REASONING_RANK]
+        if valid:
+            return valid
+    return []
+
+
+def map_reasoning_effort(requested: str, supported: list[str]) -> str | None:
+    """Map a requested reasoning effort to the closest supported level, or None to strip."""
+    req = (requested or '').strip().lower()
+    if not req or not supported:
+        return None
+    norm = [s.strip().lower() for s in supported if isinstance(s, str) and s.strip()]
+    if req in norm:
+        return req
+    if req in ('none', 'off'):
+        for cand in ('none', 'off'):
+            if cand in norm:
+                return cand
+        return None
+    req_rank = _REASONING_RANK.get(req, 3)
+    # Closest rank wins; on equal distance (e.g. medium(3) between low(2) and high(4)), prefer deeper reasoning (high).
+    best = min(
+        norm,
+        key=lambda c: (abs(_REASONING_RANK.get(c, 3) - req_rank), -_REASONING_RANK.get(c, 3)),
+    )
+    return best
+
+
+def prepare_reasoning_payload(base_url: str, model_id: str, payload: dict) -> dict:
+    """Proactively adapt payload reasoning_effort using cached model capabilities if known."""
+    req = get_payload_reasoning_effort(payload)
+    if not req:
+        return payload
+    key = (str(base_url or '').rstrip('/').lower(), str(model_id or '').strip().lower())
+    if key not in _REASONING_CACHE:
+        return payload
+    mapped = map_reasoning_effort(req, _REASONING_CACHE[key])
+    return apply_reasoning_effort(payload, mapped)
+
+
+def recover_reasoning_payload(base_url: str, model_id: str, payload: dict, error_text: str) -> dict | None:
+    """If an upstream error rejected reasoning_effort, learn supported levels and return a fixed payload to retry."""
+    req = get_payload_reasoning_effort(payload)
+    if not req:
+        return None
+    supported = parse_supported_reasoning_levels(error_text)
+    if supported is None:
+        return None
+    key = (str(base_url or '').rstrip('/').lower(), str(model_id or '').strip().lower())
+    _REASONING_CACHE[key] = list(supported)
+    mapped = map_reasoning_effort(req, supported)
+    if mapped == req:
+        # Even the mapped value failed; fall back to stripping reasoning_effort cleanly.
+        _REASONING_CACHE[key] = []
+        return apply_reasoning_effort(payload, None)
+    return apply_reasoning_effort(payload, mapped)

@@ -531,6 +531,97 @@ class WebSecurityTests(unittest.TestCase):
                 conn.close()
                 self.assertEqual(seen.get('model'), 'Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M')
 
+    def test_universal_reasoning_effort_guard_maps_and_strips_across_models(self):
+        # 1. Parsing & mapping unit checks across diverse model error formats
+        self.assertEqual(
+            backends.parse_supported_reasoning_levels('reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh'),
+            ['low', 'high', 'xhigh'],
+        )
+        self.assertEqual(
+            backends.parse_supported_reasoning_levels('Unsupported reasoning_effort: max. Expected one of: low, medium, high, xhigh.'),
+            ['low', 'medium', 'high', 'xhigh'],
+        )
+        self.assertEqual(
+            backends.parse_supported_reasoning_levels('Invalid parameter: reasoning_effort is not supported by this model'),
+            [],
+        )
+        self.assertIsNone(backends.parse_supported_reasoning_levels('Context length exceeded'))
+        self.assertEqual(backends.map_reasoning_effort('medium', ['low', 'high', 'xhigh']), 'high')
+        self.assertEqual(backends.map_reasoning_effort('max', ['low', 'medium', 'high', 'xhigh']), 'xhigh')
+        self.assertIsNone(backends.map_reasoning_effort('none', ['low', 'high']))
+        self.assertIsNone(backends.map_reasoning_effort('medium', []))
+
+        # 2. Live HTTP retry + caching through /active/v1/chat/completions (Qwen4 rejecting "medium", then non-reasoning model rejecting all)
+        efforts_seen = []
+
+        class StrictQwenMock(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                raw = json.dumps({'data': [{'id': 'Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS'}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))).decode())
+                eff = body.get('reasoning_effort')
+                efforts_seen.append(eff)
+                if eff == 'medium':
+                    err = json.dumps({'error': {'code': 400, 'message': 'reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh'}}).encode()
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(err)))
+                    self.end_headers()
+                    self.wfile.write(err)
+                    return
+                ok = json.dumps({'choices': [{'message': {'content': f'used:{eff}'}}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(ok)))
+                self.end_headers()
+                self.wfile.write(ok)
+
+        backends._REASONING_CACHE.clear()
+        with tempfile.TemporaryDirectory() as tmpdir, mock_server(StrictQwenMock) as upstream:
+            root = Path(tmpdir)
+            cfg_path = root / 'config.local.json'
+            cfg = dict(
+                StateRoot=str(root / 'state'),
+                WorkspaceRoot=str(root),
+                PythonExecutable=sys.executable,
+                HarnessEntry=__file__,
+                ModelBackend='llamacpp',
+                ModelBaseUrl=f'http://127.0.0.1:{upstream.server_port}/v1',
+                ModelId='Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS',
+            )
+            cfg_path.write_text(json.dumps(cfg), encoding='utf-8')
+            with mock_server(web_ui.make_handler(str(cfg_path))) as server:
+                port = server.server_port
+                # First call sends "medium" -> learns ['low', 'high', 'xhigh'] -> retries transparently with "high"
+                conn = HTTPConnection('127.0.0.1', port, timeout=5)
+                payload = json.dumps({'model': 'aibrainworx-active', 'reasoning_effort': 'medium', 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+                conn.request('POST', '/active/v1/chat/completions', body=payload, headers={'Content-Type': 'application/json'})
+                r1 = conn.getresponse()
+                d1 = json.loads(r1.read().decode())
+                conn.close()
+                self.assertEqual(r1.status, 200)
+                self.assertEqual(d1['choices'][0]['message']['content'], 'used:high')
+                self.assertEqual(efforts_seen, ['medium', 'high'])
+
+                # Second call uses cache proactively -> sends "high" directly with ZERO retry!
+                conn = HTTPConnection('127.0.0.1', port, timeout=5)
+                conn.request('POST', '/active/v1/chat/completions', body=payload, headers={'Content-Type': 'application/json'})
+                r2 = conn.getresponse()
+                d2 = json.loads(r2.read().decode())
+                conn.close()
+                self.assertEqual(r2.status, 200)
+                self.assertEqual(d2['choices'][0]['message']['content'], 'used:high')
+                self.assertEqual(efforts_seen, ['medium', 'high', 'high'])
+
 
 if __name__ == '__main__':
     unittest.main()
