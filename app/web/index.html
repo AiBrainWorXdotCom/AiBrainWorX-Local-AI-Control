@@ -1202,9 +1202,12 @@ async function syncAgents() {
 function renderGpuMatrixPanel() {
   const body = $('wbody-gpu_matrix');
   if (!body) return;
+  const teleLoaded = !!(S.telemetry || (S.overview && S.overview.telemetry));
   const gpus = (S.telemetry && S.telemetry.gpus) || (S.overview && S.overview.telemetry && S.overview.telemetry.gpus) || [];
   if (!gpus.length) {
-    body.innerHTML = '<div class="muted mono">No GPU telemetry detected (checked NVIDIA, AMD, and Intel).</div>';
+    body.innerHTML = teleLoaded
+      ? '<div class="muted mono">No GPU telemetry detected (checked NVIDIA, AMD, and Intel).</div>'
+      : '<div class="muted mono">Probing local GPUs (NVIDIA, AMD, Intel)...</div>';
     return;
   }
   const totalVram = (gpus.reduce((a,g) => a + (g.totalMib || 0), 0) / 1024).toFixed(gpus.some(g => (g.totalMib || 0) < 1024) ? 1 : 0);

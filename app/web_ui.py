@@ -660,7 +660,14 @@ def make_handler(config_path: str):
                     return
 
                 if path == '/api/models/discover':
-                    self._send_json(backends.discover(config, body))
+                    try:
+                        self._send_json(backends.discover(config, body))
+                    except OSError:
+                        self._send_json({
+                            'models': [],
+                            'offline': True,
+                            'note': 'Local model server is offline. Start your backend or add a local model folder above.',
+                        })
                     return
 
                 if path == '/api/opencode/start':

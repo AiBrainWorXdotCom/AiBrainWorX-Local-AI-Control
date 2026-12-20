@@ -226,7 +226,7 @@ if ($CheckPrerequisites) {
     $missing=@()
     if (Find-AwxPython) { Write-SetupConsole 'Python: OK (working 64-bit 3.10+).' } else { $missing+='Python'; Write-SetupConsole 'Python: MISSING or unsupported; Store shortcuts do not count.' }
     foreach ($name in @('node.exe','npm.cmd')) {
-        if (Find-WorkingCommand $name) { Write-SetupConsole "${name}: OK" } else { $missing+=$name; Write-SetupConsole "${name}: MISSING or non-working" }
+        if (Find-WorkingCommand $name) { Write-SetupConsole "${name}: OK (optional, for Harness/Codex npm clients)" } else { Write-SetupConsole "${name}: OPTIONAL (not installed; Web UI Workstation runs with Python only)" }
     }
     Write-SetupConsole 'Read-only check: no installation, model download, configuration write or server start.'
     if ($missing.Count) { Write-SetupConsole 'Run Setup.cmd to install missing tools, or follow docs/first-run.md.'; exit 2 }
@@ -238,28 +238,37 @@ try {
 Write-SetupConsole "`nStep 1 of 4: Check and install prerequisites" -ForegroundColor Cyan
 $Python = Require-AwxPython
 $script:SetupPython=$Python
-$Node = Require-Command 'node.exe' 'OpenJS.NodeJS.LTS' 'https://nodejs.org/'
-$Npm = Require-Command 'npm.cmd' 'OpenJS.NodeJS.LTS' 'https://nodejs.org/'
+$Node = Find-WorkingCommand 'node.exe'
+$Npm = Find-WorkingCommand 'npm.cmd'
+if (-not $Node) { $Node = '' }
+if (-not $Npm) { $Npm = '' }
 [void][System.IO.Directory]::CreateDirectory($RuntimeRoot)
 
-Write-SetupConsole "`nStep 2 of 4: Choose your model server" -ForegroundColor Cyan
-Write-SetupConsole '1: Strata (installed GGUF models)'
-Write-SetupConsole '2: Ollama local server'
-Write-SetupConsole '3: LM Studio local server'
-Write-SetupConsole '4: llama.cpp / llama-swap local compatible server'
+Write-SetupConsole "`nStep 2 of 4: Choose your local model backend" -ForegroundColor Cyan
+Write-SetupConsole '1: Web UI Workstation Quick Start (configure Basalt, llama.cpp, Ollama, LM Studio or OpenCode inside the UI) [Recommended]'
+Write-SetupConsole '2: Ollama local server (http://127.0.0.1:11434/v1)'
+Write-SetupConsole '3: LM Studio local server (http://127.0.0.1:1234/v1)'
+Write-SetupConsole '4: Basalt (Ampere 1M) / llama.cpp / local OpenAI-compatible server'
+Write-SetupConsole '5: Strata (installed GGUF models)'
 $backendChoice=Read-SetupValue 'Choose a local backend [1]'
-$ModelBackend='strata';$ModelBaseUrl='http://127.0.0.1:8081/v1';$ModelId=''
-$StrataRoot='';$StrataConfig='';$StrataPython=''
-if($backendChoice -in @('2','3','4')) {
+if (-not $backendChoice) { $backendChoice = '1' }
+$ModelBackend='compatible';$ModelBaseUrl='http://127.0.0.1:8080/v1';$ModelId='local-model'
+$StrataRoot='';$StrataConfig='';$StrataPython='';$ModelRoots=@()
+if ($backendChoice -eq '1') {
+    $ModelBackend='compatible';$ModelBaseUrl='http://127.0.0.1:8080/v1';$ModelId='configure-in-webui'
+    $model=[pscustomobject]@{model_name='Configure in Web UI'}
+    Write-SetupConsole 'Quick Start selected: no model download required now. Add local folders or backends anytime in Settings / Model Lab.'
+} elseif ($backendChoice -in @('2','3','4')) {
     $ModelBackend=@{'2'='ollama';'3'='lmstudio';'4'='compatible'}[$backendChoice]
     $defaultApi=@{ollama='http://127.0.0.1:11434/v1';lmstudio='http://127.0.0.1:1234/v1';compatible='http://127.0.0.1:8080/v1'}[$ModelBackend]
     $entered=Read-SetupValue "Local API URL [$defaultApi]"
     $ModelBaseUrl=if($entered){$entered}else{$defaultApi}
-    $ModelId=Read-SetupValue 'Exact installed model identifier (you can change it in the app)'
-    if(-not $ModelId){throw 'An installed model identifier is required. Start the server and check its model list.'}
+    $enteredModel=Read-SetupValue 'Installed model identifier [Enter to configure later in Web UI]'
+    $ModelId=if($enteredModel){$enteredModel}else{'configure-in-webui'}
     $model=[pscustomobject]@{model_name=$ModelId}
-    Write-SetupConsole 'No Strata installation or model download is required. Start the chosen local server separately.'
+    Write-SetupConsole 'No Strata installation or model download is required. Start your chosen local server separately or configure Basalt/llama.cpp in Model Lab.'
 } else {
+    $ModelBackend='strata';$ModelBaseUrl='http://127.0.0.1:8081/v1';$ModelId=''
     $Git=Require-Command 'git.exe' 'Git.Git' 'https://git-scm.com/download/win'
 $knownStrata = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'LocalAI\Strata'
 $defaultStrata = if (-not $script:AwxSetupIsolated -and (Test-Path -LiteralPath (Join-Path $knownStrata 'setup.py'))) { $knownStrata } else { Join-Path $RuntimeRoot 'Strata' }
@@ -325,18 +334,35 @@ $StrataPython = Join-Path $StrataRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $StrataPython)) { throw 'The source-based Strata Python environment is missing.' }
 
 }
+$modelFolderInput = Read-SetupValue 'Optional local model weights folder (e.g. D:\Models; Enter to skip and add in Settings)'
+if ($modelFolderInput) {
+    $resolvedModelDir = [IO.Path]::GetFullPath($modelFolderInput.Trim('"'))
+    Add-SetupPrivateValue $resolvedModelDir '<models>'
+    $ModelRoots = @($resolvedModelDir)
+}
 
-Write-SetupConsole "`nStep 3 of 4: Prepare coding clients" -ForegroundColor Cyan
+Write-SetupConsole "`nStep 3 of 4: Optional terminal coding clients (DeepSeek Harness & Codex CLI)" -ForegroundColor Cyan
 $packages = Join-Path $RuntimeRoot 'agent-packages'
 $harnessInstalled = Test-Path -LiteralPath (Join-Path $packages 'node_modules\@deepseek-ai\dsh\lib\bin.js')
 $codexInstalled = Test-Path -LiteralPath (Join-Path $packages 'node_modules\.bin\codex.cmd')
-if (-not ($harnessInstalled -and $codexInstalled)) {
-    if (-not (Ask-Yes 'Install the official DeepSeek Harness and Codex CLI packages into this app runtime?')) { throw 'Agent package installation was cancelled.' }
+$HarnessEntry = ''
+$CodexCommand = ''
+$CodexEntry = ''
+if ($harnessInstalled -and $codexInstalled) {
+    $HarnessEntry = Join-Path $packages 'node_modules\@deepseek-ai\dsh\lib\bin.js'
+    $CodexCommand = Join-Path $packages 'node_modules\.bin\codex.cmd'
+    $CodexEntry = Join-Path $packages 'node_modules\@openai\codex\bin\codex.js'
+    Write-SetupConsole 'Reusing existing DeepSeek Harness and Codex CLI packages in app runtime.'
+} elseif (Ask-Yes 'Install optional DeepSeek Harness and Codex CLI npm packages? (Not needed for Web UI Workstation)') {
+    $Node = Require-Command 'node.exe' 'OpenJS.NodeJS.LTS' 'https://nodejs.org/'
+    $Npm = Require-Command 'npm.cmd' 'OpenJS.NodeJS.LTS' 'https://nodejs.org/'
     Run-Checked $Npm @('install','--progress=true','--prefix',$packages,'@deepseek-ai/dsh@0.2.1-rc.2','@openai/codex@0.160.0')
+    $HarnessEntry = Join-Path $packages 'node_modules\@deepseek-ai\dsh\lib\bin.js'
+    $CodexCommand = Join-Path $packages 'node_modules\.bin\codex.cmd'
+    $CodexEntry = Join-Path $packages 'node_modules\@openai\codex\bin\codex.js'
+} else {
+    Write-SetupConsole 'Skipping optional npm coding clients. You can use the Web UI Workstation immediately or rerun Setup.cmd later.'
 }
-$HarnessEntry = Join-Path $packages 'node_modules\@deepseek-ai\dsh\lib\bin.js'
-$CodexCommand = Join-Path $packages 'node_modules\.bin\codex.cmd'
-$CodexEntry = Join-Path $packages 'node_modules\@openai\codex\bin\codex.js'
 Write-SetupConsole "`nStep 4 of 4: Choose your project and save local settings" -ForegroundColor Cyan
 if (-not $WorkspaceRoot) {
     $workspaceDefault = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'LocalAI-Workspace'
@@ -357,7 +383,7 @@ if ($UnrealName) {
     Add-SetupPrivateValue $EnginePython '<engine-python>'
     if ($EnginePython -and -not (Test-Path -LiteralPath (Join-Path $EnginePython 'remote_execution.py'))) { throw 'That folder does not contain remote_execution.py.' }
 }
-$settings = [ordered]@{NodeExecutable=$Node;HarnessEntry=$HarnessEntry;HarnessHome=(Join-Path $RuntimeRoot 'harness-home');PythonExecutable=$Python;StrataRoot=$StrataRoot;StrataConfig=$StrataConfig;StrataPython=$StrataPython;ModelBackend=$ModelBackend;ModelBaseUrl=$ModelBaseUrl;ModelId=$ModelId;WorkspaceRoot=$WorkspaceRoot;UnrealProjectName=$UnrealName;EnginePython=$EnginePython;StateRoot=$RuntimeRoot;ModelLabel=$model.model_name;CodexCommand=$CodexCommand;CodexEntry=$CodexEntry;GatewayPort=$GatewayPort;HarnessPort=$HarnessPort}
+$settings = [ordered]@{NodeExecutable=$Node;HarnessEntry=$HarnessEntry;HarnessHome=(Join-Path $RuntimeRoot 'harness-home');PythonExecutable=$Python;StrataRoot=$StrataRoot;StrataConfig=$StrataConfig;StrataPython=$StrataPython;ModelBackend=$ModelBackend;ModelBaseUrl=$ModelBaseUrl;ModelId=$ModelId;ModelRoots=$ModelRoots;WorkspaceRoot=$WorkspaceRoot;UnrealProjectName=$UnrealName;EnginePython=$EnginePython;StateRoot=$RuntimeRoot;ModelLabel=$model.model_name;CodexCommand=$CodexCommand;CodexEntry=$CodexEntry;GatewayPort=$GatewayPort;HarnessPort=$HarnessPort}
 $configPath = Join-Path $RepoRoot 'config.local.json'
 # HELP: CONFIG - only this checkout's ignored settings and chosen runtime are
 # written. Back up existing local settings first. Isolated acceptance must use a
@@ -367,10 +393,10 @@ Write-Utf8 $configPath ($settings | ConvertTo-Json)
 # Generate isolated client homes using this checkout's current location.
 # No global client profile or existing workspace instruction file is replaced.
 Run-Checked $Python @((Join-Path $RepoRoot 'app/control_runtime.py'),'prepare','--config',$configPath)
-Write-SetupConsole "`nSetup complete. Open Launch.cmd to choose your coding workspace." -ForegroundColor Cyan
+Write-SetupConsole "`nSetup complete. Double-click Launch.cmd to open the Fullscreen Dockable Web UI Workstation (http://127.0.0.1:8085)." -ForegroundColor Cyan
 Write-SetupConsole 'No model was started. Local paths and logs stay in ignored configuration/runtime folders.'
 if ($ModelBackend -eq 'strata') { Write-SetupConsole 'Use the model controls to start the selected Strata configuration.' }
-else { Write-SetupConsole 'Start and load your configured local model server separately before using chat.' }
+else { Write-SetupConsole 'Configure your local model folder or backend anytime in Settings or Model Lab.' }
 Write-SetupConsole 'Made by AiBrainWorX'
 $global:LASTEXITCODE=0
 } catch {
