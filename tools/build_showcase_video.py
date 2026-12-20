@@ -44,6 +44,9 @@ BGR_MINT = (179, 251, 80)       # RGB (80, 251, 179) — AiBrainWorX Lab signatu
 BGR_CYAN = (238, 211, 34)       # RGB (34, 211, 238)
 BGR_AMBER = (11, 158, 245)      # RGB (245, 158, 11)
 BGR_ORANGE = (65, 165, 255)     # RGB (255, 165, 65)
+BGR_AMD_RED = (92, 98, 255)     # RGB (255, 98, 92) — AMD Radeon coral-red
+BGR_INTEL_BLUE = (255, 184, 38) # RGB (38, 184, 255) — Intel Arc electric blue
+BGR_NV_GREEN = (72, 232, 118)   # RGB (118, 232, 72) — NVIDIA CUDA green
 BGR_WHITE = (252, 246, 240)
 BGR_MUTED = (184, 163, 148)
 
@@ -54,45 +57,48 @@ SCENES = [
         'title': 'Tactical Local AI Workstation',
         'text': (
             'Most local AI setups are a mess of terminal windows and guesswork. '
-            'So we turned the AI Brain Works Model Launcher into a fullscreen, dockable sci-fi workstation '
-            'for both Windows and Linux. It automatically detects your GPU or multi-GPU rig. '
-            'The stats you see in this video are from our own dual RTX 3060 test bench, so download it and run your own tests.'
+            'So we rebuilt the AI Brain Works Model Launcher around a fullscreen, dockable sci-fi Web UI — '
+            'now the default on both Windows and Linux. '
+            'It automatically detects NVIDIA, AMD, and Intel GPUs, single card or multi-GPU. '
+            'The stats shown in this video are from our own dual RTX 3060 test bench, so grab it free and run your own tests.'
         ),
         'captions': [
             'Most local AI setups are a mess of terminal windows and guesswork.',
-            'Built for Windows & Linux — auto-detects your single or multi-GPU rig.',
-            'Stats shown are from our own test bench — download and run your own tests.',
+            'Default Web UI for Windows & Linux — auto-detects NVIDIA, AMD & Intel GPUs.',
+            'Stats shown are from our own test bench — download free and run your own tests.',
         ],
     },
     {
         'id': '02_vibecode',
         'chapter': '02 — 08',
-        'title': 'Embedded Coding Workspace',
+        'title': 'Quick Start & Embedded Workspace',
         'text': (
-            'Launch it in one command on Windows or Linux on localhost port 8085, and your coding workspace '
-            'pairs automatically right inside the deck in matching dark AMOLED mode. '
-            'Zero manual login, zero popup windows, and safe config sync that backs up your files first.'
+            'Getting started takes seconds. On Windows, Setup verifies or installs signed Python 3.12 automatically '
+            'with zero Node JS required, and Launch opens your workstation on localhost port 8085. '
+            'On Linux, run the setup and launch scripts — even headless over SSH. '
+            'Your coding workspace pairs automatically inside the deck in matching dark AMOLED mode, with safe backup config sync.'
         ),
         'captions': [
-            'One command on Windows or Linux (127.0.0.1:8085) — auto-pairs inside the deck.',
-            'Matched Dark + AMOLED workspace with zero manual login or popup windows.',
+            'Fast Windows Quick Start (auto signed Python 3.12) & Linux (including SSH headless).',
+            'Auto-pairs your coding workspace inside the deck in matched Dark + AMOLED mode.',
             'Safe config sync automatically creates a backup before updating local profiles.',
         ],
     },
     {
         'id': '03_telemetry',
         'chapter': '03 — 08',
-        'title': 'Auto-GPU & Engine Telemetry',
+        'title': 'Universal GPU & Engine Telemetry',
         'text': (
-            'On the left, real-time telemetry automatically detects every GPU in your system — '
-            'single card or multi-GPU across NVIDIA, AMD, and Intel on Windows and Linux — '
-            'alongside live Basalt 1M stats: decode speed, prompt prefill, draft acceptance, '
-            'expert hits, and quantized KV cache capacity up to one million tokens.'
+            'On the left, real-time telemetry automatically detects every GPU in your machine — '
+            'NVIDIA CUDA, AMD Radeon and ROCm, and Intel Arc or integrated graphics — '
+            'using nvidia-smi, amd-smi, Linux kernel DRM, and native 64-bit Windows DXGI with zero extra packages. '
+            'Right below, Basalt 1M tracks live decode speed, prompt prefill, draft acceptance, expert hits, '
+            'and quantized KV cache capacity up to one million tokens.'
         ),
         'captions': [
-            'Auto-detects every GPU — NVIDIA, AMD & Intel on Windows & Linux (1 or multi-GPU).',
-            'Our test bench: 93.1 tok/s decode, 140.9 tok/s prefill, 63.7% MTP accept.',
-            'Tracks VRAM, thermals, watts, clocks, expert hits, and KV cache live.',
+            'Universal GPU detection: NVIDIA CUDA, AMD Radeon/ROCm & Intel Arc (Windows & Linux).',
+            'Native DXGI & Linux kernel DRM telemetry — zero extra dependencies required.',
+            'Our test bench: 93.1 tok/s decode · 140.9 tok/s prefill · 63.7% MTP accept.',
         ],
     },
     {
@@ -100,9 +106,9 @@ SCENES = [
         'chapter': '04 — 08',
         'title': 'Local + Cloud Session Telemetry',
         'text': (
-            'Even better, when you switch to a remote cloud model inside your coding workspace, '
-            'our session telemetry panel reads live effective throughput, turn latency, tool reliability, '
-            'cached tokens, and session cost, putting local and cloud models on the exact same screen.'
+            'Even better, whenever you switch between a local model and a remote cloud model inside your coding workspace, '
+            'our session telemetry panel tracks live effective throughput, turn latency, tool reliability, '
+            'cached tokens, and session cost, putting local GPU and cloud performance side by side in one cockpit.'
         ),
         'captions': [
             'Switch between local and cloud models — session telemetry updates live.',
@@ -115,13 +121,14 @@ SCENES = [
         'chapter': '05 — 08',
         'title': 'Live Benchmark Arena',
         'text': (
-            'Want real numbers on your own hardware? Switch to the Live Benchmark Arena. '
+            'Want honest numbers on your own hardware? Switch to the Live Benchmark Arena. '
             'Pick from six deterministic local suites: GSM8K, MMLU-Pro, MATH, IFEval, Needle-in-a-Haystack, '
-            'or our Throughput Stress Bench. On our own test rig, Qwen 4 35B hit 112.1 tokens per second on code generation '
-            'and 103.0 average. Download the launcher and see what your setup scores.'
+            'or our Throughput Stress Bench. Every run saves to your private local leaderboard so you can compare models over time. '
+            'On our own test rig, Qwen 4 35B hit 112.1 tokens per second on code generation and 103.0 average. '
+            'Download the launcher and see what your setup scores.'
         ),
         'captions': [
-            'Live Benchmark Arena: 6 deterministic local suites for your own hardware.',
+            'Live Benchmark Arena: 6 deterministic local suites + private local leaderboard.',
             'Streaming live on our test bench — watch your own GPU thermals & speed.',
             'Our test run: 112.1 tok/s coding · 103.0 tok/s mean. Run your own tests!',
         ],
@@ -131,13 +138,13 @@ SCENES = [
         'chapter': '06 — 08',
         'title': 'Telemetry Ops & GPU Handoff',
         'text': (
-            'Telemetry Ops expands everything into a three-column command wall: '
-            'API request inspection, live engine logs, host CPU and storage bars, '
-            'and MiniMax H3 GPU handoff so your language model and local ComfyUI video renders never collide in VRAM.'
+            'Telemetry Ops expands everything into a three-column command wall with zero scrolling inside the panes: '
+            'API request inspection, live filterable engine logs, host CPU, RAM, and storage bars, '
+            'plus MiniMax H3 GPU handoff so your language model and local ComfyUI video renders never collide in VRAM.'
         ),
         'captions': [
             'Telemetry Ops: 3-column command wall with zero scrolling inside panes.',
-            'API Request Monitor, live filterable logs, and host CPU/RAM/storage.',
+            'API Request Monitor, live filterable logs, and host CPU, RAM & storage.',
             'GPU handoff coordinates VRAM safely between local LLMs and ComfyUI 8191.',
         ],
     },
@@ -146,13 +153,14 @@ SCENES = [
         'chapter': '07 — 08',
         'title': 'Model Lab, Settings & Dockable Panels',
         'text': (
-            'Model Lab configures single or multi-GPU setups across Basalt, llama.cpp, Strata, Ollama, and LM Studio, '
+            'Model Lab configures single or multi-GPU splits across Basalt, llama.cpp, Strata, Ollama, and LM Studio, '
             'alongside a 130-model library with publisher logos. Open the new Settings preset to add local model folders, '
-            'manage profiles and prompts, check read-only updates, browse 13 bundled skills, or drag any panel across four dock zones.'
+            'carry project notes across models in local SQLite memory, run read-only update checks, '
+            'explore 13 bundled skills and offline LoRA preflight, or drag any panel across four resizable dock zones.'
         ),
         'captions': [
             'Model Lab: 130-model library with logos + single & multi-GPU backend config.',
-            'New Settings preset: Local Model Folders, Update Center, Profiles, Skills & Memory.',
+            'Settings: Local Model Folders, SQLite Memory, Read-Only Updates, 13 Skills & LoRA.',
             'Drag any panel across Left, Main, Right & Bottom zones — or click + Add Panel.',
         ],
     },
@@ -161,14 +169,15 @@ SCENES = [
         'chapter': '08 — 08',
         'title': 'Windows & Linux — Run Your Own Tests',
         'text': (
-            'Everything runs locally on both Windows and Linux with zero cloud telemetry, per-process token auth, and MIT-licensed source code. '
-            'All stats in this video came from our own test rig, so grab the free download from GitHub, '
-            'let the launcher detect your hardware, and run your own benchmarks. '
+            'Everything runs 100 percent locally on Windows and Linux with zero cloud telemetry, '
+            'per-process session token security, and MIT-licensed source code — verified on a clean Windows 11 sandbox install. '
+            'All speeds shown came from our own test rig, so grab the free download on GitHub, '
+            'let the launcher detect your NVIDIA, AMD, or Intel GPUs, and run your own benchmarks. '
             'Full guides are on Open Source Coder dot com and AI Brain Works dot com.'
         ),
         'captions': [
-            'Native Windows (Setup.cmd) & Linux (./setup.sh) — works on 1 GPU or multi-GPU.',
-            'Stats shown are our own test bench — download free and run your own benchmarks.',
+            'Native Windows & Linux — verified clean-install bootstrap · Zero cloud telemetry.',
+            'Auto-detects NVIDIA, AMD & Intel GPUs (1 or multi-GPU) — run your own tests!',
             'Free MIT source on GitHub · Guides at OpenSourceCoder.com & AiBrainWorX.com.',
         ],
     },
@@ -238,13 +247,29 @@ def draw_text(
     mono: bool = False,
     align: float = 0.0,
     alpha: float = 1.0,
+    shadow: bool | None = None,
 ):
     if alpha <= 0.02 or not text:
         return
+    if shadow is None:
+        shadow = (size >= 30 and bgr != (0, 0, 0))
     m3, col_img = _render_word_mask(str(text), int(size), bgr, mono)
     th, tw = m3.shape[:2]
     ix = int(round(x - align * tw))
     iy = int(round(y))
+    # Subtle crisp drop shadow for display typography readability
+    if shadow:
+        sh_off = 3 if size >= 64 else 2
+        sx1s = max(0, -(ix + sh_off))
+        sy1s = max(0, -(iy + sh_off))
+        dx1s = max(0, ix + sh_off)
+        dy1s = max(0, iy + sh_off)
+        cws = min(tw - sx1s, W - dx1s)
+        chs = min(th - sy1s, H - dy1s)
+        if cws > 0 and chs > 0:
+            s_roi = frame[dy1s:dy1s + chs, dx1s:dx1s + cws]
+            s_ms = (m3[sy1s:sy1s + chs, sx1s:sx1s + cws].astype(np.float32) * (0.62 * alpha)).astype(np.uint8)
+            cv2.multiply(s_roi, 255 - s_ms, dst=s_roi, scale=1.0 / 255.0)
     # Clip safely to frame bounds
     sx1 = max(0, -ix)
     sy1 = max(0, -iy)
@@ -372,6 +397,41 @@ def _draw_energy_border(
     cv2.polylines(frame, [tr_cap, bl_cap, tl_cap], False, cap_col, 2, cv2.LINE_AA)
 
 
+@functools.lru_cache(maxsize=64)
+def _panel_glass_base(w: int, h: int, border_bgr: tuple[int, int, int], chamfer: int):
+    """Cached static frosted-glass panel geometry, base gradient, ambient lobes, dot matrix & scanlines."""
+    pts = _chamfer_poly(0, 0, w, h, c_main=chamfer, c_sub=max(4, chamfer // 3))
+    mask_u8 = np.zeros((h, w), dtype=np.uint8)
+    cv2.fillPoly(mask_u8, [pts], 255, lineType=cv2.LINE_AA)
+    mask_f = mask_u8.astype(np.float32) / 255.0
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xn = xx / max(1.0, float(w - 1))
+    yn = yy / max(1.0, float(h - 1))
+    cb = np.array(border_bgr, dtype=np.float32)
+
+    base_top = np.array([26.0, 17.0, 10.0], dtype=np.float32) + cb * 0.14
+    base_bot = np.array([11.0, 7.0, 4.0], dtype=np.float32) + cb * 0.04
+    grad = (1.0 - yn)[:, :, None] * base_top[None, None, :] + yn[:, :, None] * base_bot[None, None, :]
+
+    r_tl = np.exp(-((xn - 0.12) ** 2 / 0.22 + (yn - 0.25) ** 2 / 0.32))
+    r_br = np.exp(-((xn - 0.92) ** 2 / 0.18 + (yn - 0.88) ** 2 / 0.26))
+    static_panel = grad + (r_br * 0.11)[:, :, None] * cb[None, None, :]
+
+    dot_mask = ((np.arange(h)[:, None] % 16 == 8) & (np.arange(w)[None, :] % 16 == 8)).astype(np.float32)
+    edge_fade = np.clip(0.35 + 0.65 * (np.abs(xn - 0.5) * 1.4), 0.35, 1.0)
+    static_panel += (dot_mask * edge_fade * 0.18)[:, :, None] * (cb * 0.7 + 75.0)[None, None, :]
+    scan = (np.arange(h) % 4 == 0).astype(np.float32)[:, None, None]
+    static_panel += scan * 4.5
+    top_hl = np.exp(-(yn ** 2) / 0.004) * 0.14
+    static_panel += top_hl[:, :, None] * (cb * 0.5 + 140.0)[None, None, :]
+
+    lobe_tl = (r_tl * 0.19)[:, :, None] * cb[None, None, :]
+    diag = xn * 0.72 + yn * 0.28
+    sheen_col = (cb * 0.22 + 34.0)[None, None, :]
+    return mask_f, static_panel, lobe_tl, diag, sheen_col
+
+
 def draw_panel_box(
     frame: np.ndarray,
     x1: int,
@@ -385,83 +445,50 @@ def draw_panel_box(
     chamfer: int = 18,
     phase: float = 0.0,
 ):
-    """Bespoke chamfered sci-fi glass HUD card with animated interior glow, dot-grid, sheen & energy-trace border."""
+    """Bespoke chamfered sci-fi glass HUD card with cached glass texture, animated sheen & calm rim."""
     H_f, W_f = frame.shape[:2]
     if fill_alpha <= 0.01 or x2 <= x1 + 12 or y2 <= y1 + 12:
         return
+    full_w, full_h = x2 - x1, y2 - y1
     cx1, cy1 = max(0, x1), max(0, y1)
     cx2, cy2 = min(W_f, x2), min(H_f, y2)
-    w, h = cx2 - cx1, cy2 - cy1
-    if w < 12 or h < 12:
+    if cx2 - cx1 < 12 or cy2 - cy1 < 12:
         return
 
-    pts = _chamfer_poly(x1, y1, x2, y2, c_main=chamfer, c_sub=max(4, chamfer // 3))
-    local_pts = pts - np.array([[cx1, cy1]], dtype=np.int32)
+    mask_f, static_panel, lobe_tl, diag, sheen_col = _panel_glass_base(full_w, full_h, border_bgr, chamfer)
+    ox1, oy1 = cx1 - x1, cy1 - y1
+    ox2, oy2 = cx2 - x1, cy2 - y1
+    m = mask_f[oy1:oy2, ox1:ox2] * min(0.95, fill_alpha)
 
-    # Smooth anti-aliased polygon mask
-    mask_u8 = np.zeros((h, w), dtype=np.uint8)
-    cv2.fillPoly(mask_u8, [local_pts], 255, lineType=cv2.LINE_AA)
-    m = (mask_u8.astype(np.float32) / 255.0) * min(0.95, fill_alpha)
-
-    # Rich interior background: tinted glass gradient + pulsing corner plasma + micro dot-grid + sweeping sheen
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    xn = xx / max(1.0, float(w - 1))
-    yn = yy / max(1.0, float(h - 1))
-
-    cb = np.array(border_bgr, dtype=np.float32)
-    base_top = np.array([26.0, 17.0, 10.0], dtype=np.float32) + cb * 0.14
-    base_bot = np.array([11.0, 7.0, 4.0], dtype=np.float32) + cb * 0.04
-    grad = (1.0 - yn)[:, :, None] * base_top[None, None, :] + yn[:, :, None] * base_bot[None, None, :]
-
-    # Ambient breathing radial glow from top-left accent zone & bottom-right bevel
     pulse = 0.84 + 0.16 * math.sin(t * 2.2 + phase * 6.28)
-    r_tl = np.exp(-((xn - 0.12) ** 2 / 0.22 + (yn - 0.25) ** 2 / 0.32))
-    r_br = np.exp(-((xn - 0.92) ** 2 / 0.18 + (yn - 0.88) ** 2 / 0.26))
-    panel = grad + (r_tl * 0.19 * pulse + r_br * 0.11)[:, :, None] * cb[None, None, :]
-
-    # Subtle micro-dot telemetry matrix (faded softly so typography stays ultra crisp)
-    dot_mask = ((np.arange(h)[:, None] % 16 == 8) & (np.arange(w)[None, :] % 16 == 8)).astype(np.float32)
-    edge_fade = np.clip(0.35 + 0.65 * (np.abs(xn - 0.5) * 1.4), 0.35, 1.0)
-    panel += (dot_mask * edge_fade * 0.18)[:, :, None] * (cb * 0.7 + 75.0)[None, None, :]
-
-    # Delicate horizontal micro-scanlines
-    scan = (np.arange(h) % 4 == 0).astype(np.float32)[:, None, None]
-    panel += scan * 4.5
-
-    # Animated diagonal specular holographic glass sheen gliding smoothly across the card
     sweep_pos = ((t * 0.36 + phase * 1.37) % 1.85) - 0.35
-    diag = xn * 0.72 + yn * 0.28
-    sheen = np.exp(-((diag - sweep_pos) ** 2) / 0.0055)
-    panel += sheen[:, :, None] * (cb * 0.22 + 34.0)[None, None, :]
+    sheen = np.exp(-((diag[oy1:oy2, ox1:ox2] - sweep_pos) ** 2) / 0.0055)
+    panel = static_panel[oy1:oy2, ox1:ox2] + lobe_tl[oy1:oy2, ox1:ox2] * pulse + sheen[:, :, None] * sheen_col
 
-    # Subtle top specular glass edge highlight
-    top_hl = np.exp(-(yn ** 2) / 0.004) * 0.14
-    panel += top_hl[:, :, None] * (cb * 0.5 + 140.0)[None, None, :]
-
-    # Composite tinted animated glass onto the live 3D wireframe background
     roi = frame[cy1:cy2, cx1:cx2].astype(np.float32)
     out = roi * (1.0 - m[:, :, None]) + np.clip(panel, 0, 255) * m[:, :, None]
     frame[cy1:cy2, cx1:cx2] = out.astype(np.uint8)
 
+    pts = _chamfer_poly(x1, y1, x2, y2, c_main=chamfer, c_sub=max(4, chamfer // 3))
+    cb = np.array(border_bgr, dtype=np.float32)
+
     # Recessed inner hairline bezel (5px inset) for true machined depth
-    if w > 36 and h > 36:
+    if full_w > 36 and full_h > 36:
         inner_pts = _chamfer_poly(x1 + 5, y1 + 5, x2 - 5, y2 - 5, c_main=max(6, chamfer - 4), c_sub=3)
         inner_col = tuple(int(v) for v in np.clip(cb * 0.26, 0, 255))
         cv2.polylines(frame, [inner_pts], True, inner_col, 1, cv2.LINE_AA)
 
-    # Sleek inset glowing power-rail notch (replaces blunt flat left bar)
-    if accent_bar and h >= 56:
+    # Sleek inset glowing power-rail notch
+    if accent_bar and full_h >= 56:
         ry1 = y1 + 14
         ry2 = y2 - max(18, chamfer + 4)
         if ry2 > ry1 + 18:
             mid = ry1 + int((ry2 - ry1) * 0.72)
-            # Soft bloom behind rail
             blend_rect(frame, x1 + 6, ry1 - 2, x1 + 13, ry2 + 2, border_bgr, 0.22 * fill_alpha)
-            # Primary glowing segment + micro telemetry segment below it
             cv2.line(frame, (x1 + 9, ry1), (x1 + 9, mid), border_bgr, 3, cv2.LINE_AA)
             cv2.line(frame, (x1 + 9, mid + 6), (x1 + 9, ry2), tuple(int(v * 0.65) for v in border_bgr), 2, cv2.LINE_AA)
 
-    # Animated orbiting laser border + CNC corner caps
+    # Calm chamfered glass rim + CNC corner bevel caps
     _draw_energy_border(frame, pts, border_bgr, t=t, alpha=min(1.0, fill_alpha / 0.75), phase=phase)
 
 
@@ -485,6 +512,11 @@ class AnimatedLabBackground:
         base[::48, :] += np.array([10.0, 14.0, 6.0], dtype=np.float32)
         base[:, ::192] += np.array([12.0, 18.0, 6.0], dtype=np.float32)
         base[::192, :] += np.array([12.0, 18.0, 6.0], dtype=np.float32)
+        # Subtle cinema OLED radial vignette (draws focus smoothly into the center workspace)
+        vx = (X - 480.0) / 480.0
+        vy = (Y - 270.0) / 270.0
+        vig = np.clip(1.0 - 0.22 * (vx * vx * 0.75 + vy * vy * 0.85), 0.74, 1.0)
+        base *= vig[:, :, None]
         self.base = np.clip(base, 0, 255).astype(np.uint8)
         self.stars = rng.random((155, 3))
         self.u, self.v = np.meshgrid(np.linspace(-0.2, 6.55, 44), np.linspace(-1.0, 1.0, 11))
@@ -975,26 +1007,91 @@ def draw_dual_os_badge(frame: np.ndarray, x: int, y: int, w: int, h: int, reveal
     draw_text(frame, 'Setup.cmd · ./setup.sh · NVIDIA / AMD / Intel', tx, y + (52 if compact else 64), 14 if compact else 16, BGR_MINT, mono=True, alpha=e)
 
 
-def draw_spinning_gpu(frame: np.ndarray, cx: int, cy: int, t: float, label: str, vram_txt: str, col: tuple[int, int, int]):
-    """Animated RTX 3060 card with rotating dual fans (AiBrainWorX Lab signature)."""
-    y = cy + int(5 * math.sin(t * 2.2))
-    cv2.rectangle(frame, (cx - 190, y - 82), (cx + 190, y + 82), (42, 29, 16), -1)
-    cv2.rectangle(frame, (cx - 184, y - 76), (cx + 184, y + 76), (19, 13, 6), -1)
-    cv2.line(frame, (cx - 184, y - 76), (cx + 184, y - 76), col, 4, cv2.LINE_AA)
-    for k in (-86, 86):
-        cv2.circle(frame, (cx + k, y), 64, (83, 77, 59), 2, cv2.LINE_AA)
-        for z in range(11):
-            a = t * 2.4 + z * 2.0 * math.pi / 11.0
-            pts = np.array([
-                (int(cx + k + r * math.cos(a + off)), int(y + r * math.sin(a + off)))
-                for r, off in [(16, 0.0), (38, 0.05), (60, 0.34), (54, 0.62), (30, 0.34)]
+def draw_gpu_vendor_strip(
+    frame: np.ndarray,
+    x0: int,
+    y: int,
+    total_w: int,
+    h: int,
+    reveal: float,
+    t: float,
+):
+    """Animated 3-vendor GPU support showcase strip (NVIDIA CUDA, AMD ROCm/DXGI/DRM, Intel Arc/iGPU)."""
+    if reveal <= 0.02:
+        return
+    vendors = [
+        ('NVIDIA', 'CUDA  ·  nvidia-smi', 'Full VRAM · Thermals · Watts · Clocks', BGR_NV_GREEN),
+        ('AMD RADEON', 'ROCm  ·  amd-smi  ·  DXGI / DRM', 'Windows & Linux · Kernel hwmon Sensors', BGR_AMD_RED),
+        ('INTEL ARC / iGPU', 'Windows DXGI  ·  Linux DRM', 'Zero Extra Packages · Auto-Detected', BGR_INTEL_BLUE),
+    ]
+    gap = 26
+    cw = (total_w - gap * 2) // 3
+    for idx, (title, stack, sub, col) in enumerate(vendors):
+        rp = ease_out((reveal - idx * 0.14) / 0.42)
+        if rp <= 0.02:
+            continue
+        cx = x0 + idx * (cw + gap)
+        cy = y + int((1.0 - rp) * 32)
+        draw_panel_box(frame, cx, cy, cx + cw, cy + h, col, fill_alpha=0.88 * rp,
+                       accent_bar=True, t=t, chamfer=16, phase=idx * 0.33 + 0.1)
+        # Signature vector vendor icon badge on the left of each card
+        icx, icy = cx + 48, cy + h // 2
+        if idx == 0:
+            # NVIDIA stylized chip + emerald spiral core
+            pts_hex = np.array([
+                [icx - 20, icy - 12], [icx, icy - 22], [icx + 20, icy - 12],
+                [icx + 20, icy + 12], [icx, icy + 22], [icx - 20, icy + 12],
             ], dtype=np.int32)
-            cv2.fillPoly(frame, [pts], (70, 52, 36), cv2.LINE_AA)
+            cv2.polylines(frame, [pts_hex], True, col, 2, cv2.LINE_AA)
+            cv2.ellipse(frame, (icx, icy), (11, 7), 0, 20, 320, col, 2, cv2.LINE_AA)
+            cv2.circle(frame, (icx, icy), 3, BGR_WHITE, -1, cv2.LINE_AA)
+        elif idx == 1:
+            # AMD stylized angular corner arrow emblem
+            outer = np.array([
+                [icx - 18, icy - 18], [icx + 18, icy - 18], [icx + 18, icy + 18],
+                [icx + 7, icy + 7], [icx + 7, icy - 7], [icx - 7, icy - 7],
+            ], dtype=np.int32)
+            inner = np.array([
+                [icx - 18, icy + 18], [icx - 18, icy + 2], [icx - 2, icy + 18],
+            ], dtype=np.int32)
+            cv2.fillPoly(frame, [outer], col, lineType=cv2.LINE_AA)
+            cv2.fillPoly(frame, [inner], col, lineType=cv2.LINE_AA)
+        else:
+            # Intel Arc stylized orbital ring + core diamond
+            cv2.ellipse(frame, (icx, icy), (22, 12), -26, 0, 360, col, 2, cv2.LINE_AA)
+            diam = np.array([[icx, icy - 11], [icx + 11, icy], [icx, icy + 11], [icx - 11, icy]], dtype=np.int32)
+            cv2.fillPoly(frame, [diam], col, lineType=cv2.LINE_AA)
+            cv2.circle(frame, (icx + 16, icy - 13), 3, BGR_WHITE, -1, cv2.LINE_AA)
+
+        tx = cx + 88
+        draw_text(frame, title, tx, cy + 16, 28, col, mono=False, alpha=rp)
+        draw_text(frame, stack, tx, cy + 54, 16, BGR_WHITE, mono=True, alpha=rp)
+        draw_text(frame, sub, tx, cy + 80, 15, BGR_MUTED, mono=True, alpha=rp)
+
+
+def draw_spinning_gpu(frame: np.ndarray, cx: int, cy: int, t: float, label: str, vram_txt: str, col: tuple[int, int, int]):
+    """Animated chamfered metallic dual-fan GPU card (AiBrainWorX Lab signature)."""
+    y = cy + int(5 * math.sin(t * 2.2))
+    x1, y1, x2, y2 = cx - 196, y - 84, cx + 196, y + 84
+    draw_panel_box(frame, x1, y1, x2, y2, col, fill_alpha=0.92, accent_bar=False, t=t, chamfer=18, phase=0.2)
+    # Brushed top LED lightbar accent
+    cv2.line(frame, (x1 + 22, y1 + 8), (x2 - 28, y1 + 8), col, 3, cv2.LINE_AA)
+    for k in (-88, 88):
+        cv2.circle(frame, (cx + k, y + 2), 62, (92, 82, 64), 2, cv2.LINE_AA)
+        cv2.circle(frame, (cx + k, y + 2), 56, (30, 22, 14), -1, cv2.LINE_AA)
+        for z in range(11):
+            a = t * 2.8 + z * 2.0 * math.pi / 11.0
+            pts = np.array([
+                (int(cx + k + r * math.cos(a + off)), int(y + 2 + r * math.sin(a + off)))
+                for r, off in [(15, 0.0), (36, 0.06), (57, 0.35), (51, 0.62), (28, 0.34)]
+            ], dtype=np.int32)
+            cv2.fillPoly(frame, [pts], (76, 58, 40), cv2.LINE_AA)
             cv2.polylines(frame, [pts[:3]], False, col, 1, cv2.LINE_AA)
-        cv2.circle(frame, (cx + k, y), 16, (36, 26, 16), -1, cv2.LINE_AA)
-        cv2.circle(frame, (cx + k, y), 14, col, 2, cv2.LINE_AA)
-    draw_text(frame, label, cx, y + 96, 24, col, mono=True, align=0.5)
-    draw_text(frame, vram_txt, cx, y + 126, 18, BGR_WHITE, mono=True, align=0.5)
+        cv2.circle(frame, (cx + k, y + 2), 16, (32, 24, 15), -1, cv2.LINE_AA)
+        cv2.circle(frame, (cx + k, y + 2), 14, col, 2, cv2.LINE_AA)
+        cv2.circle(frame, (cx + k, y + 2), 4, BGR_WHITE, -1, cv2.LINE_AA)
+    draw_text(frame, label, cx, y + 98, 24, col, mono=True, align=0.5)
+    draw_text(frame, vram_txt, cx, y + 128, 18, BGR_WHITE, mono=True, align=0.5)
 
 
 def overlay_logo(frame: np.ndarray, logo_bgra: np.ndarray, x: int, y: int):
@@ -1118,11 +1215,23 @@ def synthesize_lab_score(total_samples: int, voice_mono: np.ndarray, scene_start
             for j in range(3):
                 tone(t + 0.347 * j, 1.45, root * arp, 0.013 * (0.44 ** j), 4.0)
 
-    # Clean two-tone transition chime + sub-drop on every scene change
+    # Clean two-tone transition chime + sub-drop + subtle cinematic airy whoosh on every scene change
+    rng_w = np.random.default_rng(77)
     for s_time in scene_starts_s:
         tone(s_time, 0.8, 640.0, 0.024, 6.0)
         tone(s_time + 0.12, 0.9, 960.0, 0.014, 6.0)
-        tone(s_time, 1.0, 42.0, 0.065, 4.0, 19.0)
+        tone(s_time, 1.0, 42.0, 0.068, 4.0, 19.0)
+        # Subtle smooth airy whoosh swell (band-smoothed noise envelope peaking right at transition)
+        w_start = max(0, int((s_time - 0.08) * SR))
+        w_n = min(int(0.42 * SR), total_samples - w_start)
+        if w_n > 200:
+            raw_n = rng_w.standard_normal(w_n).astype(np.float32)
+            # Smooth low-pass kernel for warm cinematic air (never harsh hiss)
+            k_lp = np.ones(28, dtype=np.float32) / 28.0
+            smooth_n = np.convolve(raw_n, k_lp, mode='same')
+            tt = np.linspace(0.0, 1.0, w_n, dtype=np.float32)
+            env_w = np.maximum(0.0, np.sin(np.pi * tt)) ** 2.2
+            music[w_start:w_start + w_n] += smooth_n * env_w * 0.055
 
     # Voice-activity sidechain ducking so narration always cuts through crystal clear
     win_n = int(SR * 0.16)
@@ -1173,7 +1282,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
     # SCENE 0: Punchy 3-Beat Cold Open (zero lingering — fresh visual every ~8s!)
     if scene_idx == 0:
         frame = bg_gen.render(gt, center_x=710.0, center_y=250.0, scale=1.18)
-        # Beat 1 (0..33%): Iconic Qwen4-Lab Dual-GPU Hero Opener
+        # Beat 1 (0..33%): Iconic Qwen4-Lab Dual-GPU Hero Opener with feathered gradient plate
         if p < 0.333 and assets.get('opener') is not None:
             bp = p / 0.333
             ph = assets['opener']
@@ -1181,13 +1290,21 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             zy = int(z * 0.5625)
             zoomed = cv2.resize(ph[zy:H - zy, z:W - z], (W, H), interpolation=cv2.INTER_CUBIC)
             frame = cv2.addWeighted(frame, 0.52, zoomed, 0.78, 0)
-            cv2.rectangle(frame, (0, 740), (W, H), (15, 9, 5), -1)
-            cv2.line(frame, (0, 740), (W, 740), (68, 56, 38), 1, cv2.LINE_AA)
-            draw_text(frame, 'CONCEPT ART', W - 96, 694, 21, BGR_WHITE, mono=True, align=1.0)
+            # Silky vertical gradient fade from hero art into deep obsidian title deck
+            fy1, fy2 = 600, 760
+            fade = np.linspace(0.0, 1.0, fy2 - fy1, dtype=np.float32)[:, None, None]
+            plate_col = np.array([15.0, 9.0, 5.0], dtype=np.float32)
+            roi_f = frame[fy1:fy2].astype(np.float32)
+            frame[fy1:fy2] = (roi_f * (1.0 - fade) + plate_col * fade).astype(np.uint8)
+            frame[fy2:H] = (15, 9, 5)
             tp = ease_out(st / 0.65)
-            draw_text(frame, 'TACTICAL LOCAL AI WORKSTATION', 96, 774 + int(20 * (1 - tp)), 96, BGR_WHITE, alpha=tp)
-            draw_text(frame, 'WINDOWS & LINUX   /   AUTO-DETECTS YOUR GPUS   /   LIVE BENCHMARKS   /   1M CONTEXT',
-                      100, 892, 25, BGR_MINT, mono=True, alpha=tp)
+            # Subtle glowing emerald/cyan horizon accent line expanding smoothly
+            line_w = int((W - 192) * tp)
+            cv2.line(frame, (96, 744), (96 + line_w, 744), (92, 130, 48), 2, cv2.LINE_AA)
+            draw_text(frame, 'CONCEPT ART', W - 96, 694, 21, BGR_MUTED, mono=True, align=1.0)
+            draw_text(frame, 'TACTICAL LOCAL AI WORKSTATION', 96, 768 + int(20 * (1 - tp)), 94, BGR_WHITE, alpha=tp)
+            draw_text(frame, 'WINDOWS & LINUX   /   NVIDIA · AMD · INTEL GPUs   /   6 LIVE BENCHMARKS   /   1M CONTEXT',
+                      100, 886, 24, BGR_MINT, mono=True, alpha=tp)
             return frame
 
         # Beat 2 (33..67%): Animated Windows + Linux Logos + Cascading 3-Preset Workstation Preview
@@ -1222,29 +1339,33 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 apply_beat_laser_sweep(frame, bp / 0.11, BGR_MINT)
             return frame
 
-        # Beat 3 (67..100%): Animated Hero Metric Cards (Our Test Bench vs Run Your Own Tests)
+        # Beat 3 (67..100%): Animated Hero Metric Cards + 3-Vendor GPU Support Strip (NVIDIA, AMD, Intel!)
         bp = (p - 0.667) / 0.333
         tp = ease_out(bp / 0.22)
-        draw_text(frame, 'REAL NUMBERS. YOUR HARDWARE.', 96, 155 + int(24 * (1 - tp)), 82, BGR_WHITE, alpha=tp)
+        draw_text(frame, 'REAL NUMBERS. YOUR HARDWARE.', 96, 134 + int(24 * (1 - tp)), 82, BGR_WHITE, alpha=tp)
         draw_text(frame, 'STATS SHOWN ARE OUR OWN TEST BENCH (2× RTX 3060)   /   DOWNLOAD & RUN YOUR OWN TESTS',
-                  100, 255, 25, BGR_CYAN, mono=True, alpha=tp)
+                  100, 232, 24, BGR_CYAN, mono=True, alpha=tp)
         stats = [
             ('OUR TEST BENCH MEAN', f'{103.0 * ease_out((bp - 0.06) / 0.38):.1f} tok/s', '112.1 Coding · 0.36s TTFT', BGR_MINT),
-            ('CROSS-PLATFORM', 'WIN + LINUX', '1 or Multi-GPU · NVIDIA, AMD, Intel', BGR_CYAN),
-            ('LIVE BENCHMARKS', f'{int(6 * ease_out((bp - 0.14) / 0.30)):d} SUITES', 'GSM8K · MMLU · MATH · Speed', BGR_MINT),
+            ('CROSS-PLATFORM', 'WIN + LINUX', 'Quick Start · Zero Node.js Needed', BGR_CYAN),
+            ('LIVE BENCHMARKS', f'{int(6 * ease_out((bp - 0.14) / 0.30)):d} SUITES', 'GSM8K · MMLU · MATH · Leaderboard', BGR_MINT),
             ('MODEL LIBRARY', f'{int(130 * ease_out((bp - 0.18) / 0.34)):d} MODELS', 'Verified Catalog + Org Logos', BGR_ORANGE),
         ]
-        cw, ch, gap = 415, 210, 26
+        cw, ch, gap = 415, 206, 26
         x0 = 96
         for idx, (k, val, sub, col) in enumerate(stats):
             rp = ease_out((bp - idx * 0.10) / 0.26)
             cx = x0 + idx * (cw + gap)
-            cy = 400 + int((1 - rp) * 44)
+            cy = 320 + int((1 - rp) * 40)
             draw_panel_box(frame, cx, cy, cx + cw, cy + ch, col, fill_alpha=0.88 * rp,
                            accent_bar=True, t=gt, chamfer=20, phase=idx * 0.24)
-            draw_text(frame, k, cx + 26, cy + 24, 18, BGR_MUTED, mono=True, alpha=rp)
-            draw_text(frame, val, cx + 26, cy + 64, 52, col, mono=False, alpha=rp)
-            draw_text(frame, sub, cx + 26, cy + 148, 17, BGR_WHITE, mono=True, alpha=rp)
+            draw_text(frame, k, cx + 26, cy + 22, 18, BGR_MUTED, mono=True, alpha=rp)
+            draw_text(frame, val, cx + 26, cy + 62, 52, col, mono=False, alpha=rp)
+            draw_text(frame, sub, cx + 26, cy + 144, 17, BGR_WHITE, mono=True, alpha=rp)
+        # Animated 3-Vendor Universal GPU Detection Strip directly below the Hero Metric Cards!
+        draw_text(frame, 'UNIVERSAL AUTO-GPU DETECTION  (SINGLE GPU OR MULTI-GPU)',
+                  100, 580, 19, BGR_MUTED, mono=True, alpha=ease_out((bp - 0.24) / 0.25))
+        draw_gpu_vendor_strip(frame, 96, 616, W - 192, 122, max(0.0, (bp - 0.28) / 0.55), gt)
         if bp < 0.11:
             apply_beat_laser_sweep(frame, bp / 0.11, BGR_CYAN)
         return frame
@@ -1284,7 +1405,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             e = ease_io(p / 0.48)
             cx, cy, zm = lerp(0.24, 0.19, e), lerp(0.45, 0.49, e), lerp(1.25, 1.75, e)
             rect_n = (0.006, 0.308, 0.322, 0.582)
-            lbl = 'DUAL-GPU THERMAL MATRIX  ·  21.7 / 24 GB'
+            lbl = 'GPU THERMAL MATRIX  ·  NVIDIA · AMD · INTEL AUTO-DETECT'
             col = BGR_CYAN
         else:
             e = ease_io((p - 0.48) / 0.52)
@@ -1298,9 +1419,9 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
         draw_spotlight(frame, rect, (vx, vy, vx + ui_w, vy + vh), col, 0.46, gt, lbl)
         rx = vx + ui_w + 34
         rw = vw - ui_w - 34
-        draw_stat_card(frame, rx, vy + 24, rw, 146, 'AUTO-DETECTED ON OUR RIG', '21.7 / 24 GB',
-                       'Works with 1 GPU or multi-GPU setups', BGR_CYAN, p / 0.18, t=gt, phase=0.05)
-        draw_stat_card(frame, rx, vy + 200, rw, 146, 'LIVE SESSION THROUGHPUT', '93.1 tok/s',
+        draw_stat_card(frame, rx, vy + 24, rw, 146, 'UNIVERSAL GPU DETECTION', 'NVIDIA · AMD · INTEL',
+                       'CUDA · ROCm/amd-smi · Linux DRM · Win DXGI', BGR_CYAN, p / 0.18, t=gt, phase=0.05)
+        draw_stat_card(frame, rx, vy + 200, rw, 146, 'OUR TEST BENCH THROUGHPUT', '93.1 tok/s',
                        '140.9 tok/s Prefill  ·  63.7% MTP Accept', BGR_MINT, (p - 0.32) / 0.18, t=gt, phase=0.30)
         draw_stat_card(frame, rx, vy + 376, rw, 146, 'EXPERT ROUTING & KV CACHE', '67% / 33%',
                        'VRAM / Peer Split  ·  q4_0 KV (1M Cap)', BGR_ORANGE, (p - 0.54) / 0.18, t=gt, phase=0.55)
@@ -1478,10 +1599,10 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
 
     # Specs rows (Qwen4-Lab clean horizontal rule style!)
     specs = [
-        ('WINDOWS', 'Setup.cmd · Launch.cmd · Web UI (127.0.0.1:8085)'),
-        ('LINUX', './setup.sh · ./launch.sh · NVIDIA / AMD / Intel · SSH'),
-        ('OUR TEST RIG', '2× RTX 3060 · i7-7800X · 32 GB (Auto-detects yours)'),
-        ('YOUR SETUP', '1 GPU or Multi-GPU · Basalt · llama.cpp · Ollama'),
+        ('WINDOWS', 'Setup.cmd Quick Start (Auto Python 3.12) · Launch.cmd'),
+        ('LINUX', './setup.sh · ./launch.sh · Headless SSH Forwarding'),
+        ('ALL GPUs', 'NVIDIA CUDA · AMD ROCm/DXGI/DRM · Intel Arc/iGPU'),
+        ('YOUR RIG', '1 GPU or Multi-GPU · Basalt · llama.cpp · Ollama'),
     ]
     for i, (k, v) in enumerate(specs):
         rp = ease_out((st - (0.50 + i * 0.26)) / 0.55)
@@ -1499,7 +1620,8 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
     os_rev = min(1.0, max(0.0, (st - 0.35) / 0.90))
     draw_windows_logo(frame, 1465, 535, 92, os_rev, gt)
     draw_linux_tux_logo(frame, 1605, 535, 114, max(0.0, (os_rev - 0.18) / 0.82), gt)
-    draw_text(frame, 'WINDOWS  +  LINUX', 1535, 626, 21, BGR_MINT, mono=True, align=0.5, alpha=os_rev)
+    blend_rect(frame, 1420, 616, 1650, 652, (14, 9, 5), 0.78 * os_rev)
+    draw_text(frame, 'WINDOWS  +  LINUX', 1535, 624, 21, BGR_MINT, mono=True, align=0.5, alpha=os_rev)
 
     # Bottom CTA Cards (chamfered animated glass + orbiting laser borders)
     cp = ease_out((st - 1.35) / 0.65)
