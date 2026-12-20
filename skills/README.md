@@ -12,6 +12,7 @@ not contain Epic engine source, Marketplace assets, or private game content.
 | `awx-unreal-mcp-check` | Diagnose this repository's optional read-only Unreal connection. |
 | `awx-android-edge` | Inspect Android projects and plan very small on-device models. |
 | `awx-blender-inspection` | Inspect Blender scenes through the optional read-only add-on. |
+| `awx-local-video-h3` | Coordinate local MiniMax H3 (REF2VA/FL2VA), Wan 2.2, and LTX-2.5 video renders with dual-GPU VRAM handoff. |
 | `awx-offline-lora` | Preflight and manage explicitly enabled local tiny-text LoRA jobs. |
 | `awx-model-dataset-review` | Review schemas, runtime support, rights and measured results. |
 

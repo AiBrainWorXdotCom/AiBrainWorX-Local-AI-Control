@@ -1,0 +1,1774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="awx-api-token" content="__AWX_LOCAL_API_TOKEN__">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiBrainWorX // Tactical AI Workstation</title>
+<link rel="icon" href="/media/aibrainworx-green.ico">
+<style>
+:root {
+  --void: #04070b;
+  --hull: #090e15;
+  --panel: #0d141e;
+  --panel-hi: #121b28;
+  --line: #1c2938;
+  --line-hi: #2b415a;
+  --text: #dce7f5;
+  --muted: #768ca6;
+  --emerald: #00f59b;
+  --emerald-dim: rgba(0, 245, 155, .13);
+  --cyan: #22d3ee;
+  --cyan-dim: rgba(34, 211, 238, .13);
+  --amber: #ffb020;
+  --amber-dim: rgba(255, 176, 32, .14);
+  --red: #ff5566;
+  --red-dim: rgba(255, 85, 102, .14);
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Code", "Consolas", "SFMono-Regular", monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  height: 100%; margin: 0; overflow: hidden; color: var(--text); font-family: var(--font); font-size: 14.5px;
+  background-color: var(--void);
+  background-image:
+    linear-gradient(rgba(34, 211, 238, .028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, .028) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, rgba(0, 245, 155, .055), transparent 60%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+body { display: flex; flex-direction: column; }
+
+/* TOP COMMAND HUD */
+.hud {
+  height: 48px; min-height: 48px; background: rgba(9, 14, 21, .94);
+  border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 7px;
+  padding: 0 11px; position: relative; z-index: 40; backdrop-filter: blur(8px); overflow: hidden;
+}
+.hud::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, var(--emerald), var(--cyan) 35%, transparent 75%);
+  opacity: .55; pointer-events: none;
+}
+.brand-wrap { display: flex; align-items: center; gap: 7px; padding-right: 10px; border-right: 1px solid var(--line); flex-shrink: 0; }
+.brand-wrap img { height: 22px; object-fit: contain; }
+.hud-tag {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 1.2px; color: var(--emerald);
+  border: 1px solid rgba(0, 245, 155, .32); background: var(--emerald-dim);
+  padding: 2px 6px; border-radius: 3px; text-transform: uppercase;
+}
+@media (max-width: 1520px) { .hud-tag { display: none; } }
+@media (max-width: 1460px) { #hudCpu, #hudRam, #btnResetLayout { display: none; } }
+@media (max-width: 1200px) { #hudGpus { display: none; } }
+.preset-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.hud-btn {
+  background: transparent; border: 1px solid var(--line); color: var(--muted);
+  font-family: var(--mono); font-size: 11.5px; letter-spacing: .5px; text-transform: uppercase;
+  padding: 6px 10px; border-radius: 3px; cursor: pointer; transition: all .14s;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+}
+.hud-btn:hover { color: var(--text); border-color: var(--cyan); background: var(--cyan-dim); }
+.hud-btn.active { color: var(--emerald); border-color: rgba(0, 245, 155, .55); background: var(--emerald-dim); }
+.hud-btn.primary { background: var(--emerald); color: #041911; border-color: var(--emerald); font-weight: 700; }
+.hud-btn.primary:hover { background: #47ffb8; color: #03150e; }
+.hud-btn.danger { border-color: rgba(255, 85, 102, .5); color: #ff99a4; background: var(--red-dim); }
+.hud-btn.danger:hover { background: rgba(255, 85, 102, .28); color: #fff; }
+.hud-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.hud-metrics {
+  margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: var(--mono);
+  font-size: 12px; font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+.tel-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+  border: 1px solid var(--line); background: rgba(13, 20, 30, .9); border-radius: 3px;
+  color: var(--muted); white-space: nowrap;
+}
+.tel-pill strong { color: var(--text); font-weight: 700; font-size: 13px; }
+.tel-pill.live { border-color: rgba(0, 245, 155, .45); color: var(--emerald); }
+.tel-pill.warn { border-color: rgba(255, 176, 32, .5); color: var(--amber); }
+.tel-pill.err { border-color: rgba(255, 85, 102, .5); color: var(--red); }
+.led { width: 7px; height: 7px; border-radius: 50%; background: #4a5a6e; display: inline-block; flex-shrink: 0; }
+.led.green { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+.led.cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.led.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.led.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+/* ADD PANEL DRAWER */
+.add-menu {
+  position: fixed; top: 48px; left: 160px; width: 420px; max-height: 78vh; overflow-y: auto;
+  background: #0a1019; border: 1px solid var(--cyan); border-radius: 4px; padding: 12px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.75), 0 0 24px rgba(34,211,238,.12); z-index: 90; display: none;
+}
+.add-menu.open { display: block; }
+.add-group-title {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 1.2px; color: var(--cyan);
+  text-transform: uppercase; margin: 10px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.add-group-title:first-child { margin-top: 0; }
+.add-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 3px; margin-bottom: 5px;
+}
+.add-row strong { font-size: 12px; display: block; }
+.add-row small { font-size: 11px; color: var(--muted); }
+.zone-btns { display: flex; gap: 3px; flex-shrink: 0; }
+.zbtn {
+  font-family: var(--mono); font-size: 9.5px; padding: 3px 6px; border: 1px solid var(--line-hi);
+  background: var(--hull); color: var(--text); border-radius: 2px; cursor: pointer;
+}
+.zbtn:hover { border-color: var(--emerald); color: var(--emerald); }
+
+/* WORKBENCH DOCK GRID */
+.workbench { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 6px; gap: 0; overflow: hidden; }
+.upper-row { flex: 1; display: flex; min-height: 0; gap: 0; }
+.dock-zone {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; position: relative; transition: outline-color .12s;
+}
+.dock-zone.empty { display: none; }
+body.dragging .dock-zone.empty {
+  display: flex; min-width: 96px; min-height: 68px; border: 1px dashed rgba(34, 211, 238, .45);
+  background: rgba(34, 211, 238, .04); border-radius: 4px; align-items: center; justify-content: center;
+}
+body.dragging .dock-zone.empty::before {
+  content: "DROP INTO " attr(data-zone-label); font-family: var(--mono); font-size: 10px;
+  letter-spacing: 1px; color: var(--cyan); text-align: center; padding: 6px;
+}
+.dock-zone.drag-over { outline: 1px solid var(--emerald); background: rgba(0, 245, 155, .05); border-radius: 4px; }
+.dock-bottom {
+  display: flex; flex-direction: row; gap: 6px; min-height: 0; overflow-x: auto; overflow-y: hidden;
+}
+.dock-bottom .win { flex: 1 1 320px; min-width: 280px; height: 100%; }
+.dock-bottom.empty { display: none; }
+body.dragging .dock-bottom.empty {
+  display: flex; height: 64px; min-height: 64px; margin-top: 6px;
+  border: 1px dashed rgba(34, 211, 238, .45); background: rgba(34, 211, 238, .04);
+  align-items: center; justify-content: center;
+}
+body.dragging .dock-bottom.empty::before {
+  content: "DROP INTO BOTTOM DOCK"; font-family: var(--mono); font-size: 10px; letter-spacing: 1.2px; color: var(--cyan);
+}
+
+/* SPLITTERS */
+.split-v {
+  width: 6px; cursor: col-resize; flex-shrink: 0; position: relative;
+}
+.split-v::after {
+  content: ""; position: absolute; top: 20%; bottom: 20%; left: 2px; width: 2px;
+  background: var(--line); border-radius: 2px; transition: background .14s;
+}
+.split-v:hover::after, .split-v.active::after { background: var(--cyan); }
+.split-v.hidden { display: none; }
+
+.split-h {
+  height: 6px; cursor: row-resize; flex-shrink: 0; position: relative;
+}
+.split-h::after {
+  content: ""; position: absolute; left: 25%; right: 25%; top: 2px; height: 2px;
+  background: var(--line); border-radius: 2px; transition: background .14s;
+}
+.split-h:hover::after, .split-h.active::after { background: var(--cyan); }
+.split-h.hidden { display: none; }
+
+/* DOCKABLE WINDOW */
+.win {
+  background: linear-gradient(180deg, rgba(14, 21, 31, .97), rgba(9, 14, 21, .98));
+  border: 1px solid var(--line); border-radius: 4px; display: flex; flex-direction: column;
+  flex: 0 0 auto; position: relative; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+}
+.win::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 10px; height: 10px;
+  border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); opacity: .55; pointer-events: none;
+}
+.win.grow { flex: 1 1 260px; min-height: 240px; }
+.dock-bottom .win { flex: 1 1 300px; min-width: 280px; height: 100%; }
+.win.collapsed { flex: 0 0 auto !important; min-height: 0 !important; }
+.win.collapsed .win-body { display: none; }
+.win.maximized {
+  position: fixed !important; inset: 48px 6px 6px 6px !important; z-index: 80;
+  width: auto !important; height: auto !important; flex: none !important;
+  border-color: var(--emerald); box-shadow: 0 0 0 9999px rgba(4, 7, 11, .75);
+}
+.win.drop-before { box-shadow: inset 0 2px 0 var(--emerald); }
+.win.dragging-src { opacity: .45; border-color: var(--cyan); }
+
+.win-head {
+  height: 32px; min-height: 32px; padding: 0 8px 0 11px;
+  background: rgba(18, 27, 40, .92); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 7px; cursor: grab; user-select: none;
+}
+.win-head:active { cursor: grabbing; }
+.win-title {
+  font-family: var(--mono); font-size: 12px; letter-spacing: .8px; text-transform: uppercase;
+  font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.win-sub { font-family: var(--mono); font-size: 11px; color: var(--cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-actions { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.wact {
+  background: transparent; border: 1px solid transparent; color: var(--muted);
+  width: 23px; height: 23px; border-radius: 3px; cursor: pointer; display: inline-flex;
+  align-items: center; justify-content: center; font-family: var(--mono); font-size: 12.5px; padding: 0;
+}
+.wact:hover { color: var(--text); border-color: var(--line-hi); background: rgba(255,255,255,.06); }
+.wact.close:hover { color: var(--red); border-color: rgba(255,85,102,.45); }
+
+.win-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 10px; min-height: 0; }
+.win-body.flush { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+/* INSTRUMENTATION & DATA UI */
+.row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.kpi-grid.quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi-mini-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.disk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 6px; }
+.kpi {
+  background: rgba(6, 10, 16, .88); border: 1px solid var(--line); border-radius: 3px; padding: 6px 9px;
+}
+.kpi-lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .7px; color: var(--muted); text-transform: uppercase; }
+.kpi-val { font-family: var(--mono); font-size: 19px; font-weight: 700; color: var(--text); margin-top: 1px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi-val.hero { font-size: 28px; letter-spacing: -.5px; }
+.kpi-unit { font-size: 11.5px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+.kpi-val.green { color: var(--emerald); text-shadow: 0 0 14px rgba(0, 245, 155, .25); }
+.kpi-val.cyan { color: var(--cyan); text-shadow: 0 0 14px rgba(34, 211, 238, .22); }
+.kpi-val.amber { color: var(--amber); }
+
+.gauge-track { height: 7px; background: #05080d; border: 1px solid #16202c; border-radius: 2px; overflow: hidden; margin: 4px 0; }
+.gauge-fill { height: 100%; background: linear-gradient(90deg, var(--emerald), var(--cyan)); transition: width .25s ease; }
+.gauge-fill.warn { background: linear-gradient(90deg, var(--amber), var(--red)); }
+
+.spark-box {
+  background: #05090f; border: 1px solid var(--line); border-radius: 3px; padding: 4px 7px; margin-top: 5px;
+}
+.spark-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+svg.spark { width: 100%; height: 34px; display: block; }
+
+.sub-card {
+  background: rgba(6, 10, 16, .78); border: 1px solid var(--line); border-radius: 3px; padding: 7px 9px; margin-bottom: 6px;
+}
+.sub-card:last-child { margin-bottom: 0; }
+.badge {
+  font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .6px;
+  padding: 3px 8px; border-radius: 3px; text-transform: uppercase;
+  border: 1px solid var(--line-hi); background: var(--hull); color: var(--cyan);
+}
+.badge.green { border-color: rgba(0,245,155,.45); background: var(--emerald-dim); color: var(--emerald); }
+.badge.amber { border-color: rgba(255,176,32,.45); background: var(--amber-dim); color: var(--amber); }
+.badge.red { border-color: rgba(255,85,102,.45); background: var(--red-dim); color: var(--red); }
+
+input, select, textarea {
+  background: #060a10; color: var(--text); border: 1px solid var(--line); border-radius: 3px;
+  padding: 7px 10px; font-family: var(--font); font-size: 13.5px; outline: none; width: 100%;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+label.f { display: flex; flex-direction: column; gap: 4px; font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var(--muted); text-transform: uppercase; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 9px; margin-bottom: 10px; }
+
+.oc-toolbar {
+  display: flex; align-items: center; gap: 7px; padding: 6px 10px;
+  background: #080d14; border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: 12.5px;
+}
+.oc-frame { flex: 1; width: 100%; border: 0; background: #04070b; display: block; }
+
+/* Logs & Request Monitor */
+.term {
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: #9be8c8;
+  background: #04070b; border: 1px solid var(--line); border-radius: 3px; padding: 8px 10px;
+  overflow-y: auto; max-height: 280px; white-space: pre-wrap; word-break: break-word;
+}
+.req-row {
+  padding: 8px 10px; border: 1px solid var(--line); background: #070b12; border-radius: 3px;
+  margin-bottom: 6px; cursor: pointer; font-family: var(--mono); font-size: 12.5px;
+}
+.req-row:hover { border-color: var(--cyan); }
+.req-detail {
+  margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 200px; overflow-y: auto;
+}
+
+/* Library & Discovered */
+.pills { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+.pill {
+  font-family: var(--mono); font-size: 11.5px; padding: 4px 9px; border-radius: 3px;
+  border: 1px solid var(--line); background: #070c13; color: var(--muted); cursor: pointer;
+}
+.pill.active { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+.lib-item {
+  padding: 9px 11px; border: 1px solid var(--line); background: #070c13; border-radius: 3px;
+  margin-bottom: 6px; cursor: pointer; display: flex; align-items: flex-start; gap: 10px;
+}
+.lib-item:hover { border-color: var(--line-hi); background: #0a111b; }
+.lib-item.selected { border-color: var(--emerald); background: rgba(0,245,155,.06); }
+.lib-thumb {
+  width: 38px; height: 38px; min-width: 38px; border-radius: 6px; object-fit: cover;
+  background: #0d1520; border: 1px solid var(--line-hi); flex-shrink: 0;
+}
+.lib-thumb.lg { width: 46px; height: 46px; min-width: 46px; }
+.lib-info { flex: 1; min-width: 0; }
+
+/* Chat */
+.chat-wrap { display: flex; flex-direction: column; height: 100%; min-height: 240px; }
+.chat-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-bottom: 9px; }
+.cmsg { padding: 9px 12px; border-radius: 3px; max-width: 90%; white-space: pre-wrap; line-height: 1.5; font-size: 14px; }
+.cmsg.user { align-self: flex-end; background: rgba(34,211,238,.12); border: 1px solid rgba(34,211,238,.35); }
+.cmsg.assistant { align-self: flex-start; background: #080d14; border: 1px solid var(--line); }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var(--muted); text-transform: uppercase; }
+
+.toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 200; padding: 10px 15px; border-radius: 3px;
+  font-family: var(--mono); font-size: 13px; background: #0a121c; border: 1px solid var(--cyan);
+  color: var(--text); box-shadow: 0 12px 30px rgba(0,0,0,.6); display: none; max-width: 440px;
+}
+.toast.ok { border-color: var(--emerald); color: var(--emerald); }
+.toast.err { border-color: var(--red); color: #ffb3bc; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #06090e; }
+::-webkit-scrollbar-thumb { background: #1e2d3f; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #2d4460; }
+</style>
+</head>
+<body>
+
+<!-- TOP COMMAND HUD -->
+<header class="hud">
+  <div class="brand-wrap">
+    <img src="/media/aibrainworx-wordmark-green.png" alt="AiBrainWorX">
+    <span class="hud-tag">DECK</span>
+  </div>
+
+  <div class="preset-bar" id="presetBar">
+    <button class="hud-btn" data-preset="vibe">Vibe Code</button>
+    <button class="hud-btn" data-preset="bench">Benchmark</button>
+    <button class="hud-btn" data-preset="ops">Telemetry Ops</button>
+    <button class="hud-btn" data-preset="lab">Model Lab</button>
+    <button class="hud-btn" data-preset="focus">Focus</button>
+  </div>
+
+  <button class="hud-btn" id="btnAddMenu">+ Add Panel</button>
+  <button class="hud-btn" id="btnResetLayout" title="Reset dock layout">Reset</button>
+  <button class="hud-btn" id="btnFullscreen" title="Toggle fullscreen workstation">Fullscreen</button>
+
+  <div class="hud-metrics">
+    <span class="tel-pill" id="hudCpu">CPU <strong>--%</strong></span>
+    <span class="tel-pill" id="hudRam">RAM <strong>--G</strong></span>
+    <span class="tel-pill" id="hudGpus">GPU <strong>--</strong></span>
+    <span class="tel-pill" id="hudModel"><span class="led" id="hudModelLed"></span><strong id="hudModelTxt">MODEL</strong></span>
+  </div>
+</header>
+
+<!-- ADD PANEL / MONITOR VIEW DRAWER -->
+<div class="add-menu" id="addMenu"></div>
+
+<!-- 4-ZONE DOCKABLE WORKBENCH -->
+<div class="workbench" id="workbench">
+  <div class="upper-row" id="upperRow">
+    <div class="dock-zone" id="zone-left" data-zone="left" data-zone-label="LEFT DOCK" style="flex: 0 0 340px;"></div>
+    <div class="split-v" id="split-lm"></div>
+    <div class="dock-zone" id="zone-main" data-zone="main" data-zone-label="MAIN DECK" style="flex: 1 1 560px;"></div>
+    <div class="split-v" id="split-mr"></div>
+    <div class="dock-zone" id="zone-right" data-zone="right" data-zone-label="RIGHT DOCK" style="flex: 0 0 360px;"></div>
+  </div>
+  <div class="split-h" id="split-ub"></div>
+  <div class="dock-bottom" id="zone-bottom" data-zone="bottom" data-zone-label="BOTTOM DOCK" style="flex: 0 0 215px;"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script nonce="__AWX_SCRIPT_NONCE__">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(msg, kind='ok') {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + kind;
+  t.style.display = 'block';
+  clearTimeout(toast._tm);
+  toast._tm = setTimeout(() => t.style.display = 'none', 4200);
+}
+
+async function api(url, method='GET', body=null) {
+  const opts = {
+    method,
+    headers: { 'X-Awx-Token': document.querySelector('meta[name="awx-api-token"]').content },
+  };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+// ============================================================================
+// PANEL CATALOG & LAYOUT PRESETS
+// ============================================================================
+const PANELS = {
+  opencode:        { title: 'OpenCode Studio',           group: 'Coding & Runtime',  desc: 'Auto-paired live OpenCode coding workspace', grow: true, flush: true },
+  runtime:         { title: 'Model & OpenCode Control',  group: 'Coding & Runtime',  desc: 'Start/Stop Basalt, llama.cpp or Strata + OpenCode sync' },
+  benchmark:       { title: 'Live Benchmark Arena',      group: 'Benchmark & Testing', desc: 'Live GSM8K, MMLU-Pro, MATH, IFEval, Needle & Speed bench + Leaderboard', grow: true },
+  basalt_engine:   { title: 'Basalt 1M Engine Monitor',  group: 'Monitor & Telemetry', desc: 'Live tok/s, KV cache, MTP accept %, VRAM/Peer expert hits' },
+  opencode_tele:   { title: 'OpenCode Remote Telemetry', group: 'Monitor & Telemetry', desc: 'Live tok/s, latency, tokens, cost & tool success for remote & local OpenCode models' },
+  gpu_matrix:      { title: 'Dual-GPU Thermal Matrix',   group: 'Monitor & Telemetry', desc: 'Per-GPU VRAM, power W, temp °C, clock MHz & sparklines' },
+  basalt_requests: { title: 'Basalt API Request Monitor',group: 'Monitor & Telemetry', desc: 'Live prompt, reasoning, tool-call & response inspector' },
+  basalt_logs:     { title: 'Engine Live Log Stream',    group: 'Monitor & Telemetry', desc: 'Real-time Basalt / backend engine logs' },
+  sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
+  h3_handoff:      { title: 'MiniMax H3 GPU Handoff',    group: 'Monitor & Telemetry', desc: 'ComfyUI 8191/8192 queues, dual-GPU lock & Free VRAM' },
+  models_cfg:      { title: 'Models & Multi-GPU Config', group: 'Models & Library',  desc: 'Switch 6 backends, discover disk weights, set GPU split' },
+  model_library:   { title: 'Model Library (130)',       group: 'Models & Library',  desc: '130 verified open models (Qwen4, Gemma 4, H3, MOSS-TTS) & datasets', grow: true },
+  local_chat:      { title: 'Direct Local Chat',         group: 'Tools & Memory',    desc: 'Loopback chat with active local model + reasoning trace', grow: true },
+  memory_diag:     { title: 'Memory & Diagnostics',      group: 'Tools & Memory',    desc: 'Project-scoped SQLite memory + live health checks' },
+};
+
+const PRESETS = {
+  vibe: {
+    left: ['runtime', 'gpu_matrix', 'basalt_engine'],
+    main: ['opencode'],
+    right: [],
+    bottom: ['opencode_tele', 'basalt_requests', 'sys_telemetry'],
+    sizes: { left: 410, right: 390, bottom: 235 }
+  },
+  bench: {
+    left: ['runtime', 'gpu_matrix', 'basalt_engine'],
+    main: ['benchmark'],
+    right: [],
+    bottom: ['opencode_tele', 'basalt_requests', 'sys_telemetry'],
+    sizes: { left: 410, right: 390, bottom: 225 }
+  },
+  ops: {
+    left: ['runtime', 'gpu_matrix', 'sys_telemetry'],
+    main: ['basalt_engine', 'opencode_tele'],
+    right: ['basalt_requests', 'basalt_logs', 'h3_handoff'],
+    bottom: [],
+    sizes: { left: 405, right: 410, bottom: 220 }
+  },
+  lab: {
+    left: ['runtime', 'gpu_matrix', 'basalt_engine'],
+    main: ['models_cfg', 'local_chat'],
+    right: ['model_library'],
+    bottom: [],
+    sizes: { left: 405, right: 460, bottom: 220 }
+  },
+  focus: {
+    left: ['runtime', 'basalt_engine'],
+    main: ['opencode'],
+    right: [],
+    bottom: [],
+    sizes: { left: 380, right: 380, bottom: 220 }
+  },
+};
+
+const LAYOUT_KEY = 'awx_scifi_dock_v6';
+
+const S = {
+  layout: null,
+  activePreset: 'vibe',
+  overview: null,
+  telemetry: null,
+  monitorData: null,
+  logsData: null,
+  library: null,
+  libCat: 'all',
+  libMode: 'models',
+  libQuery: '',
+  libSelected: null,
+  discovered: [],
+  chatHistory: [],
+  memItems: [],
+  diagRows: [],
+  memTab: 'memory',
+  benchData: null,
+  benchSuite: 'speed',
+  benchCtx: 8192,
+  ocTele: null,
+  ocUrl: '',
+  ocLoaded: false,
+  basaltNativeMode: false,
+  logsPaused: false,
+  logsFilter: '',
+  expandedReq: null,
+  dragPanel: null,
+  hist: {
+    cpu: [],
+    gpu0Util: [], gpu1Util: [],
+    gpu0Vram: [], gpu1Vram: [],
+    tps: [],
+  },
+};
+
+function loadLayout() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+    if (raw && raw.zones && raw.sizes) return raw;
+  } catch {}
+  return { preset: 'vibe', zones: JSON.parse(JSON.stringify(PRESETS.vibe)), sizes: { ...PRESETS.vibe.sizes }, collapsed: {} };
+}
+
+function saveLayout() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(S.layout)); } catch {}
+}
+
+function applyPreset(name) {
+  const p = PRESETS[name] || PRESETS.vibe;
+  S.layout = {
+    preset: name,
+    zones: { left: [...p.left], main: [...p.main], right: [...p.right], bottom: [...p.bottom] },
+    sizes: { ...p.sizes },
+    collapsed: {},
+  };
+  saveLayout();
+  renderDeck();
+  syncPresetButtons();
+  toast('Loaded layout: ' + name.toUpperCase());
+}
+
+function syncPresetButtons() {
+  document.querySelectorAll('#presetBar .hud-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.preset === S.layout.preset)
+  );
+}
+
+// ============================================================================
+// DOCKABLE WINDOW ENGINE
+// ============================================================================
+const ZONES = ['left', 'main', 'right', 'bottom'];
+
+function findPanelZone(pid) {
+  for (const z of ZONES) {
+    if ((S.layout.zones[z] || []).includes(pid)) return z;
+  }
+  return null;
+}
+
+function addOrMovePanel(pid, targetZone, beforePid=null) {
+  if (!PANELS[pid]) return;
+  for (const z of ZONES) {
+    S.layout.zones[z] = (S.layout.zones[z] || []).filter(x => x !== pid);
+  }
+  const arr = S.layout.zones[targetZone];
+  if (beforePid && arr.includes(beforePid)) {
+    arr.splice(arr.indexOf(beforePid), 0, pid);
+  } else {
+    arr.push(pid);
+  }
+  delete S.layout.collapsed[pid];
+  saveLayout();
+  renderDeck();
+}
+
+function removePanel(pid) {
+  for (const z of ZONES) {
+    S.layout.zones[z] = (S.layout.zones[z] || []).filter(x => x !== pid);
+  }
+  if (pid === 'opencode') S.ocLoaded = false;
+  saveLayout();
+  renderDeck();
+}
+
+function cyclePanelZone(pid) {
+  const cur = findPanelZone(pid) || 'main';
+  const next = ZONES[(ZONES.indexOf(cur) + 1) % ZONES.length];
+  addOrMovePanel(pid, next);
+  toast(`Docked ${PANELS[pid].title} -> ${next.toUpperCase()}`);
+}
+
+function buildWindowShell(pid) {
+  const meta = PANELS[pid];
+  const el = document.createElement('section');
+  el.className = 'win' + (meta.grow ? ' grow' : '') + (S.layout.collapsed[pid] ? ' collapsed' : '');
+  el.id = 'win-' + pid;
+  el.dataset.panel = pid;
+
+  el.innerHTML = `
+    <div class="win-head" draggable="true" title="Drag header to rearrange or dock in another zone">
+      <span class="led cyan" id="wled-${pid}"></span>
+      <span class="win-title">${esc(meta.title)}</span>
+      <span class="win-sub" id="wsub-${pid}"></span>
+      <div class="win-actions">
+        <button class="wact" data-act="dock" title="Move to next dock zone">&#8644;</button>
+        <button class="wact" data-act="min" title="Collapse / Expand">&#8211;</button>
+        <button class="wact" data-act="max" title="Maximize / Restore">&#9723;</button>
+        <button class="wact close" data-act="close" title="Close panel">&times;</button>
+      </div>
+    </div>
+    <div class="win-body ${meta.flush ? 'flush' : ''}" id="wbody-${pid}"></div>
+  `;
+
+  const head = el.querySelector('.win-head');
+  head.addEventListener('dragstart', (e) => {
+    S.dragPanel = pid;
+    el.classList.add('dragging-src');
+    document.body.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', pid);
+  });
+  head.addEventListener('dragend', () => {
+    S.dragPanel = null;
+    el.classList.remove('dragging-src');
+    document.body.classList.remove('dragging');
+    document.querySelectorAll('.drag-over,.drop-before').forEach(x => x.classList.remove('drag-over','drop-before'));
+  });
+
+  el.addEventListener('dragover', (e) => {
+    if (!S.dragPanel || S.dragPanel === pid) return;
+    e.preventDefault();
+    el.classList.add('drop-before');
+  });
+  el.addEventListener('dragleave', () => el.classList.remove('drop-before'));
+  el.addEventListener('drop', (e) => {
+    if (!S.dragPanel || S.dragPanel === pid) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const z = findPanelZone(pid) || 'main';
+    addOrMovePanel(S.dragPanel, z, pid);
+  });
+
+  el.querySelectorAll('.wact').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const act = btn.dataset.act;
+    if (act === 'close') removePanel(pid);
+    else if (act === 'dock') cyclePanelZone(pid);
+    else if (act === 'min') {
+      S.layout.collapsed[pid] = !S.layout.collapsed[pid];
+      el.classList.toggle('collapsed', !!S.layout.collapsed[pid]);
+      saveLayout();
+    } else if (act === 'max') {
+      el.classList.toggle('maximized');
+    }
+  }));
+
+  return el;
+}
+
+function renderDeck() {
+  // Preserve live OpenCode iframe across dock rearrangements; reset flag if hidden in this preset
+  const hasOc = !!findPanelZone('opencode');
+  const existingFrame = hasOc ? $('ocFrame') : null;
+  if (existingFrame && existingFrame.parentElement) {
+    existingFrame.parentElement.removeChild(existingFrame);
+  }
+  if (!hasOc) S.ocLoaded = false;
+
+  for (const z of ZONES) {
+    const zEl = $('zone-' + z);
+    const list = S.layout.zones[z] || [];
+    zEl.innerHTML = '';
+    zEl.classList.toggle('empty', list.length === 0);
+    for (const pid of list) {
+      if (!PANELS[pid]) continue;
+      zEl.appendChild(buildWindowShell(pid));
+    }
+  }
+
+  // Apply persisted sizes & splitter visibility
+  const hasL = (S.layout.zones.left || []).length > 0;
+  const hasM = (S.layout.zones.main || []).length > 0;
+  const hasR = (S.layout.zones.right || []).length > 0;
+  const hasB = (S.layout.zones.bottom || []).length > 0;
+
+  $('zone-left').style.flex = `0 0 ${S.layout.sizes.left || 340}px`;
+  $('zone-right').style.flex = `0 0 ${S.layout.sizes.right || 350}px`;
+  $('zone-bottom').style.flex = `0 0 ${S.layout.sizes.bottom || 205}px`;
+
+  $('split-lm').classList.toggle('hidden', !(hasL && (hasM || hasR)));
+  $('split-mr').classList.toggle('hidden', !(hasR && hasM));
+  $('split-ub').classList.toggle('hidden', !hasB);
+
+  // Hydrate every visible panel
+  hydrateAllPanels(existingFrame);
+  renderAddMenu();
+}
+
+// Zone drop handlers
+for (const z of ZONES) {
+  const zEl = $('zone-' + z);
+  zEl.addEventListener('dragover', (e) => {
+    if (!S.dragPanel) return;
+    e.preventDefault();
+    zEl.classList.add('drag-over');
+  });
+  zEl.addEventListener('dragleave', (e) => {
+    if (!zEl.contains(e.relatedTarget)) zEl.classList.remove('drag-over');
+  });
+  zEl.addEventListener('drop', (e) => {
+    if (!S.dragPanel) return;
+    e.preventDefault();
+    zEl.classList.remove('drag-over');
+    addOrMovePanel(S.dragPanel, z);
+  });
+}
+
+// Resizable splitters
+function bindSplitter(id, axis, targetKey, sign=1) {
+  const el = $(id);
+  el.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    el.classList.add('active');
+    const startPos = axis === 'x' ? e.clientX : e.clientY;
+    const startVal = S.layout.sizes[targetKey] || 320;
+    const onMove = (ev) => {
+      const delta = ((axis === 'x' ? ev.clientX : ev.clientY) - startPos) * sign;
+      const next = Math.max(160, Math.min(axis === 'x' ? 760 : 480, startVal + delta));
+      S.layout.sizes[targetKey] = next;
+      $('zone-' + targetKey).style.flex = `0 0 ${next}px`;
+    };
+    const onUp = () => {
+      el.classList.remove('active');
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      saveLayout();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+bindSplitter('split-lm', 'x', 'left', 1);
+bindSplitter('split-mr', 'x', 'right', -1);
+bindSplitter('split-ub', 'y', 'bottom', -1);
+
+// Add Panel drawer
+function renderAddMenu() {
+  const groups = {};
+  for (const [pid, meta] of Object.entries(PANELS)) {
+    (groups[meta.group] ||= []).push([pid, meta]);
+  }
+  $('addMenu').innerHTML = Object.entries(groups).map(([g, items]) => `
+    <div class="add-group-title">${esc(g)}</div>
+    ${items.map(([pid, meta]) => {
+      const cur = findPanelZone(pid);
+      return `<div class="add-row">
+        <div>
+          <strong>${esc(meta.title)} ${cur ? `<span class="badge green">${cur}</span>` : ''}</strong>
+          <small>${esc(meta.desc)}</small>
+        </div>
+        <div class="zone-btns">
+          <button class="zbtn" data-dock-panel="${esc(pid)}" data-dock-zone="left">L</button>
+          <button class="zbtn" data-dock-panel="${esc(pid)}" data-dock-zone="main">M</button>
+          <button class="zbtn" data-dock-panel="${esc(pid)}" data-dock-zone="right">R</button>
+          <button class="zbtn" data-dock-panel="${esc(pid)}" data-dock-zone="bottom">B</button>
+        </div>
+      </div>`;
+    }).join('')}
+  `).join('');
+}
+function dockPick(pid, zone) {
+  addOrMovePanel(pid, zone);
+  $('addMenu').classList.remove('open');
+  toast(`Docked ${PANELS[pid].title} -> ${zone.toUpperCase()}`);
+};
+
+$('btnAddMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  renderAddMenu();
+  $('addMenu').classList.toggle('open');
+});
+document.addEventListener('click', (e) => {
+  if (!$('addMenu').contains(e.target) && e.target !== $('btnAddMenu')) $('addMenu').classList.remove('open');
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('button[data-dock-panel][data-dock-zone]');
+  if (button) dockPick(button.dataset.dockPanel, button.dataset.dockZone);
+});
+$('btnResetLayout').addEventListener('click', () => applyPreset('vibe'));
+$('btnFullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+});
+document.querySelectorAll('#presetBar .hud-btn').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+
+// ============================================================================
+// SPARKLINE SVG HELPER
+// ============================================================================
+function pushHist(arr, val, maxLen=60) {
+  if (val == null || Number.isNaN(Number(val))) return;
+  arr.push(Number(val));
+  if (arr.length > maxLen) arr.shift();
+}
+
+function sparkSvg(seriesList, maxVal=100) {
+  const w = 260, h = 42;
+  const grid = `<line x1="0" y1="${h/2}" x2="${w}" y2="${h/2}" stroke="#162230" stroke-dasharray="2,3"/>`;
+  const paths = seriesList.map(({ data, color }) => {
+    if (!data || data.length < 2) return '';
+    const top = Math.max(maxVal, ...data, 1);
+    const pts = data.map((v, i) => {
+      const x = (i / (data.length - 1)) * w;
+      const y = h - 3 - (Math.max(0, v) / top) * (h - 6);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    return `<polyline fill="none" stroke="${color}" stroke-width="1.6" points="${pts}"/>`;
+  }).join('');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${grid}${paths}</svg>`;
+}
+
+// ============================================================================
+// PANEL HYDRATION & LIVE RENDERERS
+// ============================================================================
+function hydrateAllPanels(savedOcFrame=null) {
+  renderOpenCodePanel(savedOcFrame);
+  renderRuntimePanel();
+  renderBenchmarkPanel();
+  renderGpuMatrixPanel();
+  renderBasaltEnginePanel();
+  renderOpenCodeTelePanel();
+  renderBasaltRequestsPanel();
+  renderBasaltLogsPanel();
+  renderSysTelemetryPanel();
+  renderH3Panel();
+  renderModelsCfgPanel();
+  renderModelLibraryPanel();
+  renderChatPanel();
+  renderMemoryDiagPanel();
+}
+
+// OPENCODE REMOTE & LOCAL MODEL TELEMETRY
+function fmtTok(n) {
+  const v = Number(n || 0);
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(v);
+}
+
+async function pollOpenCodeTele() {
+  if (document.visibilityState !== 'visible') return;
+  if (!$('wbody-opencode_tele')) return;
+  try {
+    S.ocTele = await api('/api/opencode/telemetry');
+    renderOpenCodeTelePanel();
+  } catch {}
+}
+
+function renderOpenCodeTelePanel() {
+  const body = $('wbody-opencode_tele');
+  if (!body) return;
+  const d = S.ocTele;
+  if (!d) {
+    body.innerHTML = '<div class="muted mono">Reading OpenCode remote & local session telemetry...</div>';
+    pollOpenCodeTele();
+    return;
+  }
+  const lat = d.latest;
+  const tot = d.totals || {};
+  const tools = d.tools || {};
+  const models = d.models || [];
+  if ($('wled-opencode_tele')) $('wled-opencode_tele').className = 'led ' + (lat ? (lat.isRemote ? 'cyan' : 'green') : '');
+  if ($('wsub-opencode_tele')) $('wsub-opencode_tele').textContent = lat ? `${lat.isRemote ? 'REMOTE' : 'LOCAL'} · ${lat.modelId}` : 'IDLE';
+
+  const tps = lat && lat.effectiveTps != null ? Number(lat.effectiveTps).toFixed(1) : '--';
+  const dur = lat && lat.durationS != null ? lat.durationS + 's' : '--';
+  const costStr = '$' + Number(tot.cost || 0).toFixed(2);
+  body.innerHTML = `
+    ${lat ? `
+      <div class="row between" style="margin-bottom:5px;">
+        <span class="mono" style="font-size:12.5px;font-weight:700;">${esc(lat.provider)}/${esc(lat.modelId)}</span>
+        <span class="badge ${lat.isRemote ? '' : 'green'}">${lat.isRemote ? 'REMOTE CLOUD' : 'LOCAL'}</span>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-lbl">Last Eff. Speed</div><div class="kpi-val hero ${lat.isRemote?'cyan':'green'}">${tps}<span class="kpi-unit">tok/s</span></div></div>
+        <div class="kpi"><div class="kpi-lbl">Turn Latency / Tools</div><div class="kpi-val">${dur} <span class="kpi-unit">· ${tools.successPct ?? 100}% ok</span></div></div>
+      </div>
+      <div class="row between mono" style="font-size:11.5px;margin-bottom:5px;color:var(--muted);">
+        <span>IN <strong style="color:var(--text);">${fmtTok(lat.inputTokens)}</strong> · OUT <strong style="color:var(--text);">${fmtTok(lat.outputTokens)}</strong> · THINK <strong style="color:var(--cyan);">${fmtTok(lat.reasoningTokens)}</strong></span>
+        <span>TODAY: <strong style="color:var(--emerald);">${fmtTok(tot.cacheReadTokens)}</strong> cached · <strong>${costStr}</strong></span>
+      </div>
+    ` : '<div class="muted mono" style="font-size:12px;margin-bottom:6px;">No active OpenCode session yet.</div>'}
+    ${models.length ? `
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        ${models.slice(0, 4).map(m => `
+          <span class="badge ${m.isRemote ? '' : 'green'}" style="text-transform:none;font-size:10.5px;">
+            ${m.isRemote ? 'CLOUD' : 'LOCAL'} ${esc(m.modelId)} · ${m.steps}st · ${fmtTok(m.outputTokens + m.reasoningTokens)}t
+          </span>
+        `).join('')}
+      </div>
+    ` : ''}
+  `;
+}
+
+// LIVE BENCHMARK ARENA
+async function pollBenchmark(force=false) {
+  const isRunning = !!(S.benchData && S.benchData.run && S.benchData.run.state === 'running');
+  if (!force && !isRunning) return;
+  if (!$('wbody-benchmark') && !isRunning) return;
+  try {
+    S.benchData = await api('/api/benchmark/status');
+    updateBenchmarkLive();
+  } catch {}
+}
+
+function renderBenchmarkPanel() {
+  const body = $('wbody-benchmark');
+  if (!body) return;
+  if (!S.benchData) {
+    body.innerHTML = '<div class="muted mono">Loading benchmark suites...</div>';
+    pollBenchmark(true).then(() => { if (S.benchData) renderBenchmarkPanel(); });
+    return;
+  }
+  const suites = S.benchData.suites || [];
+  body.innerHTML = `
+    <div class="sub-card" style="padding:10px 12px;" id="benchControls">
+      <div class="pills" id="benchSuitePills" style="margin-bottom:8px;">
+        ${suites.map(s => `<button class="pill ${s.id === S.benchSuite ? 'active' : ''}" data-bsuite="${esc(s.id)}" style="padding:5px 10px;font-size:12px;">${esc(s.name.split(' (')[0])} <span class="muted">(${s.items})</span></button>`).join('')}
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:6px;">
+        <div id="benchDesc" class="muted" style="flex:1;font-size:12.5px;"></div>
+        <select id="benchCtxSel" style="width:120px;display:none;">
+          ${[4096,8192,16384,32768,65536,131072].map(c => `<option value="${c}" ${Number(S.benchCtx)===c?'selected':''}>${c/1024}K ctx</option>`).join('')}
+        </select>
+        <button class="hud-btn primary" id="btnBenchStart" style="padding:7px 14px;font-size:12px;">Run Benchmark</button>
+        <button class="hud-btn danger" id="btnBenchStop" style="padding:7px 12px;font-size:12px;" disabled>Abort</button>
+      </div>
+    </div>
+    <div id="benchLive"></div>
+  `;
+
+  body.querySelectorAll('[data-bsuite]').forEach(btn => btn.addEventListener('click', () => {
+    const run = S.benchData && S.benchData.run;
+    if (run && run.state === 'running') return;
+    S.benchSuite = btn.dataset.bsuite;
+    body.querySelectorAll('[data-bsuite]').forEach(b => b.classList.toggle('active', b.dataset.bsuite === S.benchSuite));
+    updateBenchmarkLive();
+  }));
+  $('benchCtxSel').addEventListener('change', (e) => { S.benchCtx = Number(e.target.value); });
+  $('btnBenchStart').addEventListener('click', async () => {
+    try {
+      const suitesList = (S.benchData && S.benchData.suites) || [];
+      const cur = suitesList.find(s => s.id === S.benchSuite) || {};
+      S.benchData = await api('/api/benchmark/start', 'POST', { suiteId: S.benchSuite, contextTokens: S.benchCtx });
+      updateBenchmarkLive();
+      toast('Started live benchmark: ' + (cur.name || S.benchSuite));
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnBenchStop').addEventListener('click', async () => {
+    try { S.benchData = await api('/api/benchmark/stop', 'POST', {}); updateBenchmarkLive(); toast('Stopping benchmark...'); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  updateBenchmarkLive();
+}
+
+function updateBenchmarkLive() {
+  const live = $('benchLive');
+  if (!live || !S.benchData) return;
+  const suites = S.benchData.suites || [];
+  const run = S.benchData.run;
+  const hist = S.benchData.history || [];
+  const running = !!(run && run.state === 'running');
+  const curSuite = suites.find(s => s.id === S.benchSuite) || suites[0] || {};
+
+  if ($('benchDesc')) $('benchDesc').innerHTML = `${esc(curSuite.description || '')} <span class="mono" style="color:var(--cyan);">Local Mini-Suite (deterministic grading).</span>`;
+  if ($('benchCtxSel')) { $('benchCtxSel').style.display = curSuite.supportsContext ? 'block' : 'none'; $('benchCtxSel').disabled = running; }
+  if ($('btnBenchStart')) { $('btnBenchStart').disabled = running; $('btnBenchStart').textContent = running ? 'Running...' : 'Run Benchmark'; }
+  if ($('btnBenchStop')) $('btnBenchStop').disabled = !running;
+  document.querySelectorAll('[data-bsuite]').forEach(b => { b.disabled = running; b.style.opacity = running ? '0.55' : '1'; });
+
+  if ($('wled-benchmark')) $('wled-benchmark').className = 'led ' + (running ? 'amber' : (run && run.state === 'completed' ? 'green' : 'cyan'));
+  if ($('wsub-benchmark')) $('wsub-benchmark').textContent = running ? `RUNNING ${run.completed}/${run.total}` : (run ? `${run.scorePct}% · ${run.avgTps} T/S` : 'READY');
+
+  const scoreStr = run ? `${run.scorePct}%` : '--%';
+  const tpsVal = run ? (running && run.liveTps ? run.liveTps : run.avgTps) : null;
+  const tpsStr = tpsVal != null && tpsVal > 0 ? Number(tpsVal).toFixed(1) : '--';
+  const ttftVal = run ? (running && run.liveTtftS != null ? run.liveTtftS : run.avgTtftS) : null;
+  const ttftStr = ttftVal != null && ttftVal > 0 ? Number(ttftVal).toFixed(2) + 's' : '--';
+  const passStr = run ? `${run.passed}/${run.total}` : `0/${curSuite.items || '-'}`;
+  const pctDone = run && run.total ? Math.round(100 * run.completed / run.total) : 0;
+
+  live.innerHTML = `
+    <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+      <div class="kpi"><div class="kpi-lbl">Score</div><div class="kpi-val hero green" style="font-size:34px;">${scoreStr}</div></div>
+      <div class="kpi"><div class="kpi-lbl">${running ? 'Live Decode' : 'Avg Decode'}</div><div class="kpi-val hero cyan" style="font-size:34px;">${tpsStr}<span class="kpi-unit">tok/s</span></div></div>
+      <div class="kpi"><div class="kpi-lbl">Passed</div><div class="kpi-val" style="font-size:26px;">${passStr}</div></div>
+      <div class="kpi"><div class="kpi-lbl">TTFT / Time</div><div class="kpi-val" style="font-size:22px;">${ttftStr} <span class="kpi-unit">${run ? run.elapsedS + 's' : ''}</span></div></div>
+    </div>
+
+    ${run ? `
+      <div class="sub-card">
+        <div class="row between mono" style="font-size:12px;margin-bottom:4px;">
+          <span><strong>${esc(run.modelId)}</strong> · ${esc(run.suiteName)}</span>
+          <span class="badge ${running ? 'amber' : (run.state==='completed' ? 'green' : 'red')}">${esc(run.state.toUpperCase())} · ${pctDone}%</span>
+        </div>
+        <div class="gauge-track"><div class="gauge-fill ${run.state==='error'?'warn':''}" style="width:${running ? Math.max(6, pctDone) : pctDone}%"></div></div>
+        ${run.error ? `<div class="mono" style="color:var(--red);font-size:12px;margin-top:5px;">${esc(run.error)}</div>` : ''}
+        ${running ? `
+          <div class="mono" style="font-size:12px;color:var(--amber);margin:6px 0 4px;">NOW TESTING [${run.currentIndex + 1}/${run.total}]: ${esc(run.currentTitle)}</div>
+          <div class="term" style="max-height:135px;">${esc(run.liveText || (run.liveReasoning ? '[Thinking] ' + run.liveReasoning : 'Awaiting first token...'))}</div>
+        ` : ''}
+        ${(run.results || []).length ? `
+          <div style="margin-top:8px;display:grid;gap:5px;">
+            ${run.results.map(r => `
+              <div class="row between mono" style="padding:6px 9px;background:#070c13;border:1px solid ${r.passed?'rgba(0,245,155,.3)':'rgba(255,85,102,.35)'};border-radius:3px;font-size:12px;">
+                <span><strong style="color:${r.passed?'var(--emerald)':'var(--red)'};">${r.passed?'[PASS]':'[FAIL]'}</strong> ${esc(r.title)} <span class="muted">— ${esc(r.note)}</span></span>
+                <span><strong style="color:var(--cyan);">${r.tps} t/s</strong> <span class="muted">· TTFT ${r.ttftS}s · ${r.outTokens}t</span></span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    ` : ''}
+
+    <div class="sub-card">
+      <div class="row between" style="margin-bottom:6px;">
+        <span class="mono" style="font-size:12px;font-weight:700;color:var(--cyan);">LOCAL MODEL LEADERBOARD (${hist.length} RUNS)</span>
+        ${hist.length ? '<button class="hud-btn" id="btnBenchClear" style="padding:3px 8px;">Clear History</button>' : ''}
+      </div>
+      ${hist.length ? `
+        <table>
+          <thead><tr><th>Model</th><th>Suite</th><th>Score</th><th>Avg tok/s</th><th>TTFT</th><th>When</th></tr></thead>
+          <tbody>
+            ${hist.slice(0, 12).map(h => `
+              <tr>
+                <td class="mono" style="font-weight:600;">${esc(h.modelId)}</td>
+                <td>${esc(h.suiteName.split(' (')[0])}</td>
+                <td class="mono"><strong style="color:${h.scorePct>=80?'var(--emerald)':(h.scorePct>=50?'var(--amber)':'var(--red)')};">${h.scorePct}%</strong> (${h.passed}/${h.total})</td>
+                <td class="mono" style="color:var(--cyan);font-weight:700;">${h.avgTps} t/s</td>
+                <td class="mono muted">${h.avgTtftS}s</td>
+                <td class="mono muted">${esc(h.timestamp)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="muted mono" style="font-size:12px;">Run a benchmark suite above to populate your local model comparison leaderboard.</div>'}
+    </div>
+  `;
+  if ($('btnBenchClear')) $('btnBenchClear').addEventListener('click', async () => {
+    try { await api('/api/benchmark/clear', 'POST', {}); await pollBenchmark(true); toast('Cleared benchmark history.'); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+}
+
+// 1. OPENCODE STUDIO
+function renderOpenCodePanel(savedFrame=null) {
+  const body = $('wbody-opencode');
+  if (!body) return;
+  body.innerHTML = `
+    <div class="oc-toolbar">
+      <span class="mono muted" id="ocUrlLabel">${esc(S.ocUrl || 'Connecting...')}</span>
+      <div class="row" style="margin-left:auto;">
+        <button class="hud-btn" id="btnOcSync">Sync MCP</button>
+        <button class="hud-btn" id="btnOcReload">Reload</button>
+        <a class="hud-btn" id="btnOcPopout" href="${esc(S.ocUrl || '#')}" target="_blank" rel="noopener">Popout &#8599;</a>
+      </div>
+    </div>
+  `;
+  const frame = savedFrame || document.createElement('iframe');
+  frame.id = 'ocFrame';
+  frame.className = 'oc-frame';
+  frame.title = 'OpenCode Embedded Workspace';
+  frame.allow = 'clipboard-read; clipboard-write';
+  body.appendChild(frame);
+
+  $('btnOcSync').addEventListener('click', syncAgents);
+  $('btnOcReload').addEventListener('click', () => connectOpenCode(true));
+
+  if (!S.ocLoaded) connectOpenCode(false);
+}
+
+async function connectOpenCode(forcePair=false) {
+  const frame = $('ocFrame');
+  if (!frame) return;
+  try {
+    const pairedKey = 'awx_oc_paired_url';
+    const already = !forcePair && S.ocUrl && localStorage.getItem(pairedKey) === S.ocUrl;
+    if (already) {
+      if (!S.ocLoaded) { frame.src = S.ocUrl; S.ocLoaded = true; }
+      if ($('ocUrlLabel')) $('ocUrlLabel').textContent = S.ocUrl;
+      if ($('wsub-opencode')) $('wsub-opencode').textContent = 'LIVE';
+      return;
+    }
+    if ($('ocUrlLabel')) $('ocUrlLabel').textContent = 'Auto-pairing OpenCode...';
+    const res = await api('/api/opencode/pair', 'POST', {});
+    if (res.ok && res.pairUrl) {
+      S.ocUrl = res.url || S.ocUrl;
+      localStorage.setItem(pairedKey, S.ocUrl);
+      frame.src = res.pairUrl;
+      S.ocLoaded = true;
+      if ($('ocUrlLabel')) $('ocUrlLabel').textContent = S.ocUrl + ' (auto-connected)';
+      if ($('btnOcPopout')) $('btnOcPopout').href = S.ocUrl;
+      if ($('wled-opencode')) $('wled-opencode').className = 'led green';
+      if ($('wsub-opencode')) $('wsub-opencode').textContent = 'AUTO-CONNECTED';
+      if (forcePair) toast('OpenCode auto-connected!');
+    } else if (res.url) {
+      S.ocUrl = res.url;
+      frame.src = res.url;
+      S.ocLoaded = true;
+    }
+  } catch (e) {
+    if (forcePair) toast(e.message, 'err');
+  }
+}
+
+// 2. MODEL & OPENCODE RUNTIME CONTROL
+function renderRuntimePanel() {
+  const body = $('wbody-runtime');
+  if (!body) return;
+  if ($('deckProfileSel') && document.activeElement === $('deckProfileSel')) return;
+  if (!S.overview) { body.innerHTML = '<div class="muted mono">Initializing control state...</div>'; return; }
+  const st = S.overview.state;
+  const active = st.active;
+  const m = S.overview.model || {};
+  const oc = S.overview.opencode || {};
+  const phase = m.state || (m.ready ? 'running' : 'stopped');
+  const managed = (active.model.backend === 'strata') || (['basalt','llamacpp'].includes(active.model.backend) && m.managed !== false);
+  const badgeCls = phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'conflict' || phase === 'error' ? 'red' : ''));
+
+  if ($('wled-runtime')) $('wled-runtime').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : 'cyan'));
+  if ($('wsub-runtime')) $('wsub-runtime').textContent = `${active.model.backend.toUpperCase()} · ${phase.toUpperCase()}`;
+
+  const mcpCount = (oc.mcpServers || []).length;
+  body.innerHTML = `
+    <div class="sub-card">
+      <div class="row between" style="margin-bottom:4px;">
+        <span class="mono" style="font-size:13px;font-weight:700;">${esc(active.model.modelId)}</span>
+        <span class="badge ${badgeCls}">${esc(phase)}</span>
+      </div>
+      <div class="row" style="margin-bottom:6px;">
+        <button class="hud-btn primary" id="btnDeckStart" ${!(managed && m.canStart) ? 'disabled' : ''}>${phase === 'running' ? 'Running' : (phase === 'starting' ? 'Starting...' : 'Start Model')}</button>
+        <button class="hud-btn danger" id="btnDeckStop" ${!(managed && m.canStop) ? 'disabled' : ''}>Stop Model</button>
+        <button class="hud-btn" data-dock-panel="models_cfg" data-dock-zone="main">Config</button>
+        <select id="deckProfileSel" style="flex:1;min-width:115px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      </div>
+      <div class="row between" style="padding-top:5px;border-top:1px solid var(--line);">
+        <span class="mono muted" style="font-size:11px;">OPENCODE · <strong style="color:var(--emerald);">${mcpCount} MCP${mcpCount===1?'':'s'}${oc.hasH3Mcp ? ' + H3' : ''}</strong></span>
+        <div class="row" style="gap:4px;">
+          <button class="hud-btn" id="btnOcSyncDeck" style="padding:4px 8px;">Sync MCP</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('btnOcSyncDeck').addEventListener('click', syncAgents);
+  $('deckProfileSel').addEventListener('change', async (e) => {
+    try { await api('/api/profile/switch', 'POST', { id: e.target.value }); toast('Profile switched.'); refreshOverview(true); }
+    catch (err) { toast(err.message, 'err'); }
+  });
+  $('btnDeckStart').addEventListener('click', async () => {
+    try { $('btnDeckStart').disabled = true; const r = await api('/api/model/start', 'POST', {}); toast(r.message || 'Model starting...'); refreshOverview(true); }
+    catch (err) { toast(err.message, 'err'); refreshOverview(true); }
+  });
+  $('btnDeckStop').addEventListener('click', async () => {
+    try { $('btnDeckStop').disabled = true; const r = await api('/api/model/stop', 'POST', {}); toast(r.message || 'Model stopped.'); refreshOverview(true); }
+    catch (err) { toast(err.message, 'err'); refreshOverview(true); }
+  });
+}
+
+async function syncAgents() {
+  try {
+    const r = await api('/api/opencode/sync', 'POST', { includeH3: true, reload: true });
+    toast(`Synced ${r.modelRef || 'profile'} to OpenCode (${(r.preservedMcpServers || []).length} MCPs preserved).`);
+    refreshOverview(true);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// 3. DUAL-GPU THERMAL & VRAM MATRIX
+function renderGpuMatrixPanel() {
+  const body = $('wbody-gpu_matrix');
+  if (!body) return;
+  const gpus = (S.telemetry && S.telemetry.gpus) || (S.overview && S.overview.telemetry && S.overview.telemetry.gpus) || [];
+  if (!gpus.length) {
+    body.innerHTML = '<div class="muted mono">No NVIDIA GPU telemetry detected via nvidia-smi.</div>';
+    return;
+  }
+  const totalVram = (gpus.reduce((a,g) => a + (g.totalMib || 0), 0) / 1024).toFixed(0);
+  const usedVram = (gpus.reduce((a,g) => a + (g.usedMib || 0), 0) / 1024).toFixed(1);
+  if ($('wsub-gpu_matrix')) $('wsub-gpu_matrix').textContent = `${usedVram}/${totalVram} GB`;
+  if ($('wled-gpu_matrix')) $('wled-gpu_matrix').className = 'led ' + (gpus.some(g => g.vramPct > 85) ? 'amber' : 'green');
+
+  body.innerHTML = `<div class="kpi-grid">` + gpus.map(g => `
+    <div class="kpi">
+      <div class="row between">
+        <strong class="mono" style="font-size:12px;">GPU${g.index} · ${esc(g.name.replace('NVIDIA GeForce ',''))}</strong>
+        <span class="mono" style="font-size:15px;font-weight:700;color:${g.tempC > 78 ? 'var(--amber)' : 'var(--emerald)'};">${g.tempC != null ? g.tempC + '°C' : '--'} · ${g.powerW != null ? g.powerW.toFixed(0) + 'W' : '--'}</span>
+      </div>
+      <div class="gauge-track"><div class="gauge-fill ${g.vramPct > 88 ? 'warn' : ''}" style="width:${g.vramPct}%"></div></div>
+      <div class="mono" style="font-size:13.5px;font-weight:700;color:var(--text);">${(g.usedMib/1024).toFixed(1)}<span class="muted" style="font-weight:500;font-size:11.5px;"> / ${(g.totalMib/1024).toFixed(0)} GB (${g.vramPct}%)</span></div>
+      <div class="mono muted" style="font-size:11px;margin-top:2px;">CORE ${g.utilPct}% · MEM ${g.memUtilPct ?? 0}% · ${g.clockMhz ? Math.round(g.clockMhz) + 'MHz' : ''}</div>
+    </div>
+  `).join('') + `</div>
+    <div class="spark-box">
+      <div class="spark-head">
+        <span>GPU COMPUTE UTIL % (60s)</span>
+        <span><span style="color:var(--emerald)">■ GPU0</span> &nbsp;<span style="color:var(--cyan)">■ GPU1</span></span>
+      </div>
+      ${sparkSvg([{ data: S.hist.gpu0Util, color: '#00f59b' }, { data: S.hist.gpu1Util, color: '#22d3ee' }], 100)}
+    </div>
+  `;
+}
+
+// 4. BASALT 1M ENGINE TELEMETRY MONITOR
+function renderBasaltEnginePanel() {
+  const body = $('wbody-basalt_engine');
+  if (!body) return;
+  const eng = (S.telemetry && S.telemetry.engine) || (S.overview && S.overview.telemetry && S.overview.telemetry.engine) || {};
+  const sum = eng.summary || {};
+  const online = !!eng.online;
+  if ($('wled-basalt_engine')) $('wled-basalt_engine').className = 'led ' + (online ? (sum.busy ? 'amber' : 'green') : '');
+  if ($('wsub-basalt_engine')) $('wsub-basalt_engine').textContent = online ? `PORT ${eng.port} · ${sum.busy ? 'ACTIVE' : 'ONLINE'}` : `PORT ${eng.port || 8083} · OFFLINE`;
+
+  const dec = sum.decodeTps != null ? Number(sum.decodeTps).toFixed(1) : '--';
+  const pre = sum.prefillTps != null ? Number(sum.prefillTps).toFixed(1) : '--';
+  const kvUsed = sum.kvUsed != null ? Number(sum.kvUsed).toLocaleString() : '0';
+  const kvMax = sum.kvMax != null ? Number(sum.kvMax).toLocaleString() : '1,048,576';
+  const kvPct = (sum.kvUsed && sum.kvMax) ? Math.min(100, (100 * sum.kvUsed / sum.kvMax)) : 0;
+  const kvPctStr = kvPct > 0 && kvPct < 1 ? kvPct.toFixed(1) : Math.round(kvPct);
+  const vramHit = sum.vramHitPct != null ? Math.round(sum.vramHitPct) + '%' : '--';
+  const peerHit = sum.peerHitPct != null ? Math.round(sum.peerHitPct) + '%' : '--';
+  const mtpStr = sum.mtpAcceptPct != null ? sum.mtpAcceptPct + '%' : '--';
+  const reqCount = sum.requestsTotal != null ? sum.requestsTotal : '--';
+  const outToks = sum.outputTokensTotal != null ? Number(sum.outputTokensTotal).toLocaleString() : '--';
+
+  if (S.basaltNativeMode && online && eng.monitorPageUrl) {
+    body.innerHTML = `
+      <div class="row between" style="margin-bottom:6px;">
+        <span class="mono muted" style="font-size:10.5px;">EMBEDDED BASALT NATIVE /api-monitor</span>
+        <button class="hud-btn" id="btnBasaltModeToggle">Switch to HUD View</button>
+      </div>
+      <iframe src="${esc(eng.monitorPageUrl)}" style="width:100%;height:340px;border:1px solid var(--line);border-radius:3px;background:#04070b;"></iframe>
+    `;
+    $('btnBasaltModeToggle').addEventListener('click', () => { S.basaltNativeMode = false; renderBasaltEnginePanel(); });
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-lbl">Decode Speed</div><div class="kpi-val hero green">${dec}<span class="kpi-unit">tok/s</span></div></div>
+      <div class="kpi"><div class="kpi-lbl">Prefill Speed</div><div class="kpi-val hero cyan">${pre}<span class="kpi-unit">tok/s</span></div></div>
+    </div>
+    <div class="kpi-mini-row">
+      <div class="kpi"><div class="kpi-lbl">MTP Accept / Slots</div><div class="kpi-val">${mtpStr} <span class="kpi-unit">· ${sum.activeSlots ?? 0}/${sum.slotCount ?? '-'}</span></div></div>
+      <div class="kpi"><div class="kpi-lbl">Expert Hit (VRAM / Peer)</div><div class="kpi-val">${vramHit} <span class="kpi-unit">/ ${peerHit}</span></div></div>
+    </div>
+    <div class="sub-card">
+      <div class="row between mono" style="font-size:12px;">
+        <span class="muted">KV CONTEXT ${sum.kvQuant ? '(' + esc(sum.kvQuant) + ')' : ''}</span>
+        <strong>${kvUsed} / ${kvMax} (${kvPctStr}%)</strong>
+      </div>
+      <div class="gauge-track"><div class="gauge-fill ${kvPct > 85 ? 'warn' : ''}" style="width:${Math.max(kvPct > 0 ? 1.5 : 0, kvPct)}%"></div></div>
+      <div class="row between mono" style="font-size:11px;color:var(--muted);">
+        <span>REQS: <strong style="color:var(--text);">${reqCount}</strong> · OUT: <strong style="color:var(--text);">${outToks}t</strong></span>
+        <div class="row" style="gap:4px;">
+          <button class="hud-btn" id="btnBasaltTrim" style="padding:3px 7px;" ${!online || eng.backend !== 'basalt' ? 'disabled' : ''}>Trim RAM</button>
+          <button class="hud-btn" id="btnBasaltModeToggle" style="padding:3px 7px;" ${!online || eng.backend !== 'basalt' ? 'disabled' : ''}>Native UI</button>
+          ${online && eng.monitorPageUrl ? `<a class="hud-btn" href="${esc(eng.monitorPageUrl)}" target="_blank" rel="noopener" style="padding:3px 7px;">:${eng.port} &#8599;</a>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+  $('btnBasaltTrim').addEventListener('click', async () => {
+    try { const r = await api('/api/basalt/trim', 'POST', {}); toast(r.detail || 'Trimmed RAM.'); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnBasaltModeToggle').addEventListener('click', () => { S.basaltNativeMode = true; renderBasaltEnginePanel(); });
+}
+
+// 5. BASALT API REQUEST MONITOR
+function renderBasaltRequestsPanel() {
+  const body = $('wbody-basalt_requests');
+  if (!body) return;
+  const data = S.monitorData;
+  const recs = (data && data.records) || [];
+  if ($('wsub-basalt_requests')) $('wsub-basalt_requests').textContent = `${recs.length} REQS`;
+  if ($('wled-basalt_requests')) $('wled-basalt_requests').className = 'led ' + (data && data.online ? 'green' : '');
+
+  body.innerHTML = `
+    <div class="row between" style="margin-bottom:6px;">
+      <span class="mono muted" style="font-size:10px;">${data && data.online ? 'LIVE /api/monitor STREAM' : esc((data && data.detail) || 'Waiting for Basalt...')}</span>
+      <div class="row">
+        <button class="hud-btn" id="btnMonRefresh">Refresh</button>
+        <button class="hud-btn danger" id="btnMonClear" ${!(data && data.online) ? 'disabled' : ''}>Clear</button>
+      </div>
+    </div>
+    <div id="monList">${recs.length ? recs.slice(0, 25).map((r, i) => {
+      const id = r.id || String(i);
+      const open = S.expandedReq === id;
+      const route = r.path || r.endpoint || r.model || 'request';
+      const u = r.usage || {};
+      const tm = r.timings || {};
+      const status = r.http_status || r.status || 'OK';
+      const pTok = u.prompt_tokens ?? r.prompt_tokens;
+      const cTok = u.completion_tokens ?? r.completion_tokens;
+      const toks = (pTok != null || cTok != null) ? `${pTok || 0}→${cTok || 0}t` : '';
+      const tps = tm.predicted_per_second ? `${Number(tm.predicted_per_second).toFixed(1)} t/s` : '';
+      const dur = r.wallclock_s != null ? `${Number(r.wallclock_s).toFixed(2)}s` : (r.duration_ms ? (r.duration_ms / 1000).toFixed(2) + 's' : '');
+      return `<div class="req-row" data-rid="${esc(id)}">
+        <div class="row between">
+          <span><strong style="color:${status===200?'var(--emerald)':'var(--cyan)'};">${esc(status)}</strong> ${esc(route)}</span>
+          <span class="muted"><strong style="color:var(--emerald);">${esc(tps)}</strong> ${esc(toks)} · ${esc(dur)}</span>
+        </div>
+        ${open ? `<div class="req-detail">${esc(JSON.stringify({ usage: r.usage, timings: r.timings, first_token_s: r.first_token_s, error: r.error, input: r.input, reasoning: r.reasoning, output: r.output }, null, 2))}</div>` : ''}
+      </div>`;
+    }).join('') : '<div class="muted mono" style="font-size:11px;">No recorded API requests yet. Send a prompt in OpenCode or Local Chat while Basalt is running.</div>'}</div>
+  `;
+  $('btnMonRefresh').addEventListener('click', pollBasaltMonitor);
+  $('btnMonClear').addEventListener('click', async () => {
+    try { await api('/api/basalt/monitor/clear', 'POST', {}); toast('Cleared request monitor.'); pollBasaltMonitor(); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  body.querySelectorAll('.req-row').forEach(el => el.addEventListener('click', () => {
+    const rid = el.dataset.rid;
+    S.expandedReq = S.expandedReq === rid ? null : rid;
+    renderBasaltRequestsPanel();
+  }));
+}
+
+// 6. ENGINE LIVE LOGS
+function renderBasaltLogsPanel() {
+  const body = $('wbody-basalt_logs');
+  if (!body) return;
+  const d = S.logsData || { lines: ['Waiting for engine log feed...'], source: 'none' };
+  const f = (S.logsFilter || '').toLowerCase();
+  const lines = (d.lines || []).filter(l => !f || l.toLowerCase().includes(f));
+  if ($('wsub-basalt_logs')) $('wsub-basalt_logs').textContent = d.source || '';
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:6px;">
+      <input id="logFilterInp" value="${esc(S.logsFilter)}" placeholder="Filter logs (e.g. kv, cuda, error, tok/s)..." style="flex:1;">
+      <button class="hud-btn" id="btnLogPause">${S.logsPaused ? 'Resume' : 'Pause'}</button>
+    </div>
+    <div class="term" id="logTerm">${esc(lines.join('\n') || '(no matching log lines)')}</div>
+  `;
+  const term = $('logTerm');
+  if (term) term.scrollTop = term.scrollHeight;
+  $('logFilterInp').addEventListener('input', (e) => { S.logsFilter = e.target.value; renderBasaltLogsPanel(); });
+  $('btnLogPause').addEventListener('click', () => { S.logsPaused = !S.logsPaused; renderBasaltLogsPanel(); });
+}
+
+// 7. HOST CPU / RAM / STORAGE
+function renderSysTelemetryPanel() {
+  const body = $('wbody-sys_telemetry');
+  if (!body) return;
+  const t = S.telemetry || (S.overview && S.overview.telemetry);
+  if (!t) { body.innerHTML = '<div class="muted mono">Probing host sensors...</div>'; return; }
+  const h = t.host || {};
+  const ram = h.ram || {};
+  const disks = t.disks || [];
+  if ($('wsub-sys_telemetry')) $('wsub-sys_telemetry').textContent = `CPU ${h.cpuPct ?? '--'}% · RAM ${ram.usedGb ?? 0}/${ram.totalGb ?? 0}G`;
+  body.innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-lbl">CPU Load (${h.cpuCores || '?'}T)</div><div class="kpi-val hero cyan">${h.cpuPct != null ? h.cpuPct : '--'}<span class="kpi-unit">%</span></div></div>
+      <div class="kpi"><div class="kpi-lbl">System RAM (${ram.pct || 0}%)</div><div class="kpi-val hero">${ram.usedGb ?? 0}<span class="kpi-unit">/ ${ram.totalGb ?? 0}G</span></div></div>
+    </div>
+    <div class="disk-grid">
+      ${disks.map(d => `
+        <div class="kpi" style="padding:5px 7px;">
+          <div class="row between mono" style="font-size:11px;"><strong>${esc(d.drive)}</strong><span class="muted">${d.freeGb}G free</span></div>
+          <div class="gauge-track" style="margin:3px 0 0;"><div class="gauge-fill ${d.usedPct > 88 ? 'warn' : ''}" style="width:${d.usedPct}%"></div></div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+// 8. MINIMAX H3 GPU HANDOFF
+function renderH3Panel() {
+  const body = $('wbody-h3_handoff');
+  if (!body) return;
+  const h3 = (S.telemetry && S.telemetry.h3) || (S.overview && S.overview.h3);
+  if (!h3) { body.innerHTML = '<div class="muted mono">Checking ComfyUI 8191 / 8192...</div>'; return; }
+  const stateTxt = h3.h3QueueUnknown ? 'QUEUE UNKNOWN' : h3.h3Busy ? 'RENDERING' : (h3.conflict ? 'GPU CONFLICT' : (h3.h3Running ? 'H3 ONLINE' : (h3.basaltRunning && h3.basaltDualGpu ? 'HELD BY BASALT' : 'STANDBY')));
+  const cls = h3.h3QueueUnknown ? 'amber' : h3.h3Busy ? 'amber' : (h3.conflict ? 'red' : (h3.h3Running ? 'green' : ''));
+  if ($('wsub-h3_handoff')) $('wsub-h3_handoff').textContent = stateTxt;
+  if ($('wled-h3_handoff')) $('wled-h3_handoff').className = 'led ' + (cls || 'cyan');
+
+  const p1 = h3.primary || {};
+  const p2 = h3.piH3 || {};
+  body.innerHTML = `
+    <div class="row between" style="margin-bottom:7px;">
+      <span class="badge ${cls}">${stateTxt}</span>
+      <span class="mono" style="font-size:12.5px;">${esc(p1.port ?? 8191)}: <strong>${p1.queueKnown === false ? 'UNKNOWN' : p1.running ? 'UP' : 'OFF'}</strong> (Q${p1.queueKnown === false ? '?' : (p1.queueRunning||0)+(p1.queuePending||0)}) · ${esc(p2.port ?? 8192)}: <strong>${p2.queueKnown === false ? 'UNKNOWN' : p2.running ? 'UP' : 'OFF'}</strong></span>
+    </div>
+    <div class="muted" style="font-size:13px;margin-bottom:9px;">${esc(h3.detail || '')}</div>
+    <div class="row">
+      <button class="hud-btn" id="btnH3Check">Probe H3 / GPU</button>
+      <button class="hud-btn danger" id="btnH3Free" ${!(h3.h3Running && !h3.h3Busy && !h3.h3QueueUnknown) ? 'disabled' : ''}>Free H3 VRAM</button>
+    </div>
+  `;
+  $('btnH3Check').addEventListener('click', () => { pollTelemetry(); toast('Refreshed H3 & GPU status.'); });
+  $('btnH3Free').addEventListener('click', async () => {
+    try { const r = await api('/api/h3/free', 'POST', {}); toast(r.detail || 'Freed H3 VRAM.'); pollTelemetry(); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+}
+
+// 9. MODELS & MULTI-GPU CONFIGURATOR
+function renderModelsCfgPanel() {
+  const body = $('wbody-models_cfg');
+  if (!body || !S.overview) return;
+  const m = S.overview.state.active.model;
+  const b = m.backend || 'basalt';
+  const isB = b === 'basalt', isL = b === 'llamacpp';
+
+  body.innerHTML = `
+    <div class="fgrid">
+      <label class="f"><span>Backend</span>
+        <select id="mcBackend">
+          <option value="basalt" ${b==='basalt'?'selected':''}>Basalt (Ampere 1M)</option>
+          <option value="llamacpp" ${b==='llamacpp'?'selected':''}>llama.cpp (local)</option>
+          <option value="strata" ${b==='strata'?'selected':''}>Strata (managed)</option>
+          <option value="ollama" ${b==='ollama'?'selected':''}>Ollama</option>
+          <option value="lmstudio" ${b==='lmstudio'?'selected':''}>LM Studio</option>
+          <option value="compatible" ${b==='compatible'?'selected':''}>OpenAI-compatible</option>
+        </select>
+      </label>
+      <label class="f"><span>Base URL</span><input id="mcUrl" value="${esc(m.baseUrl || '')}"></label>
+      <label class="f"><span>Model ID</span><input id="mcId" value="${esc(m.modelId || '')}"></label>
+      <label class="f"><span>Context Window</span><input id="mcCtx" type="number" value="${esc(m.contextWindow || 131072)}"></label>
+    </div>
+    <div class="fgrid">
+      <label class="f"><span>Server Executable (.exe)</span><input id="mcExe" value="${esc(m.executable || '')}"></label>
+      <label class="f"><span>Weights / Config File</span><input id="mcFile" value="${esc(b==='strata' ? (m.strataConfig||'') : (m.modelPath||''))}"></label>
+    </div>
+    <div class="fgrid">
+      <label class="f"><span>KV Cache</span>
+        <select id="mcKv">
+          ${['q4_0','int8','q8_0','f16'].map(v => `<option value="${v}" ${(m.kvMode||'q4_0')===v?'selected':''}>${v}</option>`).join('')}
+        </select>
+      </label>
+      <label class="f"><span>${isB ? 'GPU Mode' : 'Split Mode'}</span>
+        <select id="mcGpuMode">
+          ${isB
+            ? `<option value="peer" ${(m.gpuMode||'peer')==='peer'?'selected':''}>Dual-GPU Peer</option><option value="single" ${m.gpuMode==='single'?'selected':''}>Single GPU</option>`
+            : `<option value="layer" ${(m.splitMode||'layer')==='layer'?'selected':''}>Layer split</option><option value="row" ${m.splitMode==='row'?'selected':''}>Row split</option><option value="none" ${m.splitMode==='none'?'selected':''}>Single GPU</option>`
+          }
+        </select>
+      </label>
+      <label class="f"><span>${isB ? 'Single GPU #' : 'Main GPU'}</span><input id="mcGpuIdx" type="number" value="${esc(isB ? (m.gpuDevice ?? 0) : (m.mainGpu ?? 0))}"></label>
+      <label class="f"><span>${isB ? 'Reserve MiB' : 'Tensor Split'}</span><input id="mcRes" value="${esc(isB ? (m.peerReserveMib ?? 128) : (m.tensorSplit || ''))}"></label>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <label class="row" style="gap:4px;"><input type="checkbox" id="mcPeer" style="width:auto;" ${m.peerExclusive?'checked':''}><span class="mono" style="font-size:10.5px;">Peer Exclusive</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="mcVis" style="width:auto;" ${m.vision?'checked':''}><span class="mono" style="font-size:10.5px;">Vision</span></label>
+      <button class="hud-btn primary" id="btnMcSave" style="margin-left:auto;">Save Profile</button>
+      <button class="hud-btn" id="btnMcScan">Scan Local &amp; Live</button>
+    </div>
+    <div id="mcDiscList"></div>
+  `;
+
+  const renderDisc = () => {
+    const box = $('mcDiscList');
+    if (!box) return;
+    box.innerHTML = S.discovered.map((d, i) => `
+      <div class="lib-item" data-di="${i}">
+        <strong class="mono" style="font-size:11.5px;">${esc(d.label || d.id)}</strong>
+        <div class="muted mono" style="font-size:10px;word-break:break-all;">${esc(d.modelPath || d.strataConfig || d.id)}</div>
+      </div>
+    `).join('') || '<div class="muted mono" style="font-size:10.5px;">Click Scan Local & Live to list available weights.</div>';
+    box.querySelectorAll('.lib-item').forEach(el => el.addEventListener('click', () => {
+      const it = S.discovered[Number(el.dataset.di)];
+      if (!it) return;
+      $('mcId').value = it.id || '';
+      if (it.modelPath) $('mcFile').value = it.modelPath;
+      if (it.strataConfig) $('mcFile').value = it.strataConfig;
+      if (it.executable) $('mcExe').value = it.executable;
+      toast('Selected ' + it.id + ' — click Save Profile.');
+    }));
+  };
+
+  const scan = async () => {
+    try {
+      const r = await api('/api/models/discover', 'POST', { backend: $('mcBackend').value, baseUrl: $('mcUrl').value.trim() });
+      S.discovered = r.models || [];
+      renderDisc();
+    } catch (e) { toast(e.message, 'err'); }
+  };
+
+  $('mcBackend').addEventListener('change', () => {
+    const nb = $('mcBackend').value;
+    const def = (S.overview.backends && S.overview.backends[nb]) || {};
+    if (def.baseUrl) $('mcUrl').value = def.baseUrl;
+    scan();
+  });
+  $('btnMcScan').addEventListener('click', scan);
+  $('btnMcSave').addEventListener('click', async () => {
+    try {
+      const st = S.overview.state;
+      const profile = JSON.parse(JSON.stringify(st.active));
+      const nb = $('mcBackend').value;
+      const pm = profile.model;
+      pm.backend = nb;
+      pm.baseUrl = $('mcUrl').value.trim();
+      pm.modelId = $('mcId').value.trim();
+      pm.contextWindow = Number($('mcCtx').value) || 131072;
+      pm.executable = $('mcExe').value.trim();
+      if (nb === 'strata') pm.strataConfig = $('mcFile').value.trim(); else pm.modelPath = $('mcFile').value.trim();
+      pm.kvMode = $('mcKv').value;
+      if (nb === 'basalt') { pm.gpuMode = $('mcGpuMode').value; pm.gpuDevice = Number($('mcGpuIdx').value)||0; pm.peerReserveMib = Number($('mcRes').value)||128; pm.peerExclusive = $('mcPeer').checked; pm.vision = $('mcVis').checked; }
+      else if (nb === 'llamacpp') { pm.splitMode = $('mcGpuMode').value; pm.mainGpu = Number($('mcGpuIdx').value)||0; pm.tensorSplit = $('mcRes').value.trim(); }
+      await api('/api/profile/save', 'POST', { profile, revision: st.revision, saveAsNew: false });
+      toast('Saved model profile!');
+      refreshOverview(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  scan();
+}
+
+// 10. MODEL LIBRARY (130+ MODELS)
+async function renderModelLibraryPanel() {
+  const body = $('wbody-model_library');
+  if (!body) return;
+  if (!S.library) {
+    body.innerHTML = '<div class="muted mono">Loading 130+ model catalog...</div>';
+    try { S.library = await api('/api/library'); } catch (e) { body.innerHTML = esc(e.message); return; }
+  }
+  const cats = [['all','All'],['text','Text'],['vision','Vision'],['video','Video'],['tts','TTS'],['asr','ASR'],['embeddings','Embed'],['edge','Edge'],['research','Research']];
+  const src = S.libMode === 'datasets' ? S.library.datasets : S.library.models;
+  const q = S.libQuery.toLowerCase();
+  const rows = src.filter(e => {
+    if (S.libCat !== 'all') {
+      if (S.libCat === 'edge' && !e.edgeCandidate) return false;
+      if (S.libCat !== 'edge' && e.category !== S.libCat) return false;
+    }
+    return !q || JSON.stringify(e).toLowerCase().includes(q);
+  });
+  if ($('wsub-model_library')) $('wsub-model_library').textContent = `${rows.length}/${src.length}`;
+
+  const orgOf = (e) => {
+    if (e.id && e.id.includes('/')) return e.id.split('/')[0];
+    if (e.source) {
+      const m = String(e.source).match(/huggingface\.co\/(?:datasets\/)?([^\/]+)/i);
+      if (m) return m[1];
+    }
+    return (e.creator || 'AI').replace(/[^A-Za-z0-9._-]/g, '') || 'AI';
+  };
+
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:6px;">
+      <select id="mlMode" style="width:105px;">
+        <option value="models" ${S.libMode==='models'?'selected':''}>Models</option>
+        <option value="datasets" ${S.libMode==='datasets'?'selected':''}>Datasets</option>
+      </select>
+      <input id="mlSearch" value="${esc(S.libQuery)}" placeholder="Search Qwen4, Gemma 4, H3, MOSS-TTS..." style="flex:1;">
+    </div>
+    <div class="pills">${cats.map(([k,lbl]) => `<button class="pill ${S.libCat===k?'active':''}" data-lc="${k}">${lbl}</button>`).join('')}</div>
+    ${S.libSelected ? `
+      <div class="sub-card" style="border-color:var(--emerald);">
+        <div class="row" style="align-items:flex-start;gap:10px;">
+          <img class="lib-thumb lg" src="/api/org-avatar/${encodeURIComponent(orgOf(S.libSelected))}" alt="${esc(orgOf(S.libSelected))}">
+          <div style="flex:1;min-width:0;">
+            <div class="row between">
+              <strong class="mono" style="font-size:13.5px;word-break:break-word;">${esc(S.libSelected.id)}</strong>
+              <button class="hud-btn" id="mlCloseDet">Close</button>
+            </div>
+            <div class="muted" style="font-size:12.5px;margin:4px 0;">${esc(S.libSelected.summary || '')}</div>
+            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">
+              ${esc(S.libSelected.parameters || '')} · ${esc(S.libSelected.license || '')} · Checked ${esc(S.libSelected.checked || '')}
+            </div>
+            <div class="row">
+              ${S.libSelected.source ? `<a class="hud-btn primary" href="${esc(S.libSelected.source)}" target="_blank" rel="noopener">Hugging Face &#8599;</a>` : ''}
+              ${S.libSelected.detailsUrl ? `<a class="hud-btn" href="${esc(S.libSelected.detailsUrl)}" target="_blank" rel="noopener">Guide &#8599;</a>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+    <div>${rows.map((e, i) => {
+      const org = orgOf(e);
+      return `<div class="lib-item ${S.libSelected && S.libSelected.id === e.id ? 'selected' : ''}" data-li="${i}">
+        <img class="lib-thumb" loading="lazy" src="/api/org-avatar/${encodeURIComponent(org)}" alt="${esc(org)}">
+        <div class="lib-info">
+          <div class="row between" style="gap:6px;">
+            <strong class="mono" style="font-size:12.5px;word-break:break-word;">${esc(e.id)}</strong>
+            <div class="row" style="gap:4px;flex-shrink:0;">
+              ${e.checked === '2026-12-19' ? '<span class="badge green">NEW</span>' : ''}
+              <span class="badge">${esc(e.category)}</span>
+            </div>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:3px;line-height:1.35;">${esc((e.summary || '').slice(0, 125))}</div>
+        </div>
+      </div>`;
+    }).join('')}</div>
+  `;
+  $('mlMode').addEventListener('change', (e) => { S.libMode = e.target.value; S.libSelected = null; renderModelLibraryPanel(); });
+  $('mlSearch').addEventListener('input', (e) => { S.libQuery = e.target.value; renderModelLibraryPanel(); });
+  body.querySelectorAll('[data-lc]').forEach(p => p.addEventListener('click', () => { S.libCat = p.dataset.lc; renderModelLibraryPanel(); }));
+  if ($('mlCloseDet')) $('mlCloseDet').addEventListener('click', () => { S.libSelected = null; renderModelLibraryPanel(); });
+  body.querySelectorAll('[data-li]').forEach(el => el.addEventListener('click', () => {
+    S.libSelected = rows[Number(el.dataset.li)];
+    renderModelLibraryPanel();
+  }));
+}
+
+// 11. DIRECT LOCAL CHAT
+function renderChatPanel() {
+  const body = $('wbody-local_chat');
+  if (!body) return;
+  body.innerHTML = `
+    <div class="chat-wrap">
+      <div class="chat-msgs" id="dcMsgs">${S.chatHistory.map(m => `
+        <div class="cmsg ${m.role}">
+          ${m.reasoning ? `<details style="font-size:11px;color:var(--muted);margin-bottom:4px;"><summary>Reasoning</summary>${esc(m.reasoning)}</details>` : ''}
+          <div>${esc(m.content)}</div>
+        </div>
+      `).join('') || '<div class="muted mono" style="margin:auto;font-size:11px;">Direct loopback chat with active local model.</div>'}</div>
+      <div class="row" style="padding-top:6px;border-top:1px solid var(--line);">
+        <input id="dcInp" placeholder="Send message to local model... (Enter)" style="flex:1;">
+        <button class="hud-btn primary" id="dcSend">Send</button>
+        <button class="hud-btn" id="dcClear">Clr</button>
+      </div>
+    </div>
+  `;
+  const msgs = $('dcMsgs');
+  if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  const send = async () => {
+    const t = $('dcInp').value.trim();
+    if (!t) return;
+    $('dcInp').value = '';
+    S.chatHistory.push({ role: 'user', content: t });
+    renderChatPanel();
+    try {
+      const r = await api('/api/chat', 'POST', { messages: S.chatHistory.map(x => ({ role: x.role, content: x.content })) });
+      S.chatHistory.push({ role: 'assistant', content: r.reply || '(empty)', reasoning: r.reasoning || '' });
+    } catch (e) { S.chatHistory.push({ role: 'assistant', content: 'Error: ' + e.message }); }
+    renderChatPanel();
+  };
+  $('dcSend').addEventListener('click', send);
+  $('dcInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+  $('dcClear').addEventListener('click', () => { S.chatHistory = []; renderChatPanel(); });
+}
+
+// 12. MEMORY & DIAGNOSTICS
+async function renderMemoryDiagPanel() {
+  const body = $('wbody-memory_diag');
+  if (!body) return;
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:7px;">
+      <button class="hud-btn ${S.memTab==='memory'?'active':''}" id="mdTabMem">Project Memory</button>
+      <button class="hud-btn ${S.memTab==='diag'?'active':''}" id="mdTabDiag">Diagnostics</button>
+      <button class="hud-btn" id="mdRefresh" style="margin-left:auto;">Refresh</button>
+    </div>
+    <div id="mdBody"><div class="muted mono">Loading...</div></div>
+  `;
+  $('mdTabMem').addEventListener('click', () => { S.memTab = 'memory'; renderMemoryDiagPanel(); });
+  $('mdTabDiag').addEventListener('click', () => { S.memTab = 'diag'; renderMemoryDiagPanel(); });
+  $('mdRefresh').addEventListener('click', () => renderMemoryDiagPanel());
+
+  const box = $('mdBody');
+  try {
+    if (S.memTab === 'memory') {
+      const r = await api('/api/memory');
+      S.memItems = r.items || [];
+      box.innerHTML = `
+        <div class="row" style="margin-bottom:6px;">
+          <input id="mQuickTitle" placeholder="Memory title..." style="flex:1;">
+          <button class="hud-btn primary" id="mQuickAdd">+ Save</button>
+        </div>
+        <textarea id="mQuickBody" rows="2" placeholder="Fact, decision, or preference..." style="margin-bottom:6px;"></textarea>
+        ${S.memItems.map(it => `
+          <div class="sub-card">
+            <div class="row between"><strong>${esc(it.title)}</strong><span class="badge">${esc(it.kind)}</span></div>
+            <div class="muted" style="font-size:11px;margin-top:3px;">${esc(it.body)}</div>
+          </div>
+        `).join('') || '<div class="muted mono" style="font-size:11px;">No project memory items yet.</div>'}
+      `;
+      $('mQuickAdd').addEventListener('click', async () => {
+        try {
+          await api('/api/memory/save', 'POST', { title: $('mQuickTitle').value.trim(), body: $('mQuickBody').value.trim(), kind: 'fact', pinned: true, verified: true });
+          toast('Memory saved.');
+          renderMemoryDiagPanel();
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    } else {
+      const r = await api('/api/diagnostics');
+      S.diagRows = r.rows || [];
+      box.innerHTML = `<table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+        ${S.diagRows.map(row => `<tr><td class="mono">${esc(row.name || row.item)}</td><td><span class="badge ${/ready|ok|pass/i.test(row.status||'')?'green':''}">${esc(row.status)}</span></td><td class="muted">${esc(row.detail)}</td></tr>`).join('')}
+      </tbody></table>`;
+    }
+  } catch (e) { box.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
+}
+
+// ============================================================================
+// LIVE TELEMETRY & OVERVIEW POLLERS
+// ============================================================================
+function updateHudBar() {
+  const t = S.telemetry || (S.overview && S.overview.telemetry);
+  if (t) {
+    const cpu = t.host && t.host.cpuPct != null ? t.host.cpuPct + '%' : '--%';
+    const ram = t.host && t.host.ram ? `${t.host.ram.usedGb}/${t.host.ram.totalGb}G` : '--';
+    $('hudCpu').innerHTML = `CPU <strong>${cpu}</strong>`;
+    $('hudRam').innerHTML = `RAM <strong>${ram}</strong>`;
+    const gpus = t.gpus || [];
+    $('hudGpus').innerHTML = gpus.length
+      ? gpus.map(g => `G${g.index} <strong>${(g.usedMib/1024).toFixed(1)}G/${g.tempC!=null?g.tempC+'°':'--'}</strong>`).join(' · ')
+      : 'GPU <strong>--</strong>';
+  }
+  if (S.overview) {
+    const m = S.overview.model || {};
+    const active = S.overview.state.active;
+    const phase = m.state || (m.ready ? 'running' : 'stopped');
+    const tps = t && t.engine && t.engine.summary && t.engine.summary.decodeTps != null ? ` · ${Number(t.engine.summary.decodeTps).toFixed(1)} T/S` : '';
+    $('hudModelLed').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : (phase === 'error' || phase === 'conflict' ? 'red' : '')));
+    $('hudModelTxt').textContent = `${(active.model.backend || 'model').toUpperCase()}: ${phase.toUpperCase()}${tps}`;
+    $('hudModel').className = 'tel-pill ' + (phase === 'running' ? 'live' : (phase === 'starting' ? 'warn' : ''));
+  }
+}
+
+async function refreshOverview(silent=false) {
+  try {
+    S.overview = await api('/api/overview');
+    if (S.overview.opencodeWeb && S.overview.opencodeWeb.url) S.ocUrl = S.overview.opencodeWeb.url;
+    if (S.overview.telemetry) ingestTelemetry(S.overview.telemetry);
+    updateHudBar();
+    renderRuntimePanel();
+    renderGpuMatrixPanel();
+    renderBasaltEnginePanel();
+    renderSysTelemetryPanel();
+    renderH3Panel();
+  } catch (e) { if (!silent) toast(e.message, 'err'); }
+}
+
+function ingestTelemetry(t) {
+  S.telemetry = t;
+  if (t.host && t.host.cpuPct != null) pushHist(S.hist.cpu, t.host.cpuPct);
+  const gpus = t.gpus || [];
+  if (gpus[0]) { pushHist(S.hist.gpu0Util, gpus[0].utilPct); pushHist(S.hist.gpu0Vram, gpus[0].vramPct); }
+  if (gpus[1]) { pushHist(S.hist.gpu1Util, gpus[1].utilPct); pushHist(S.hist.gpu1Vram, gpus[1].vramPct); }
+  const tps = t.engine && t.engine.summary ? t.engine.summary.decodeTps : null;
+  pushHist(S.hist.tps, tps != null ? Number(tps) : 0);
+}
+
+async function pollTelemetry() {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const t = await api('/api/telemetry');
+    ingestTelemetry(t);
+    updateHudBar();
+    renderGpuMatrixPanel();
+    renderBasaltEnginePanel();
+    renderSysTelemetryPanel();
+    renderH3Panel();
+  } catch {}
+}
+
+async function pollBasaltMonitor() {
+  if (document.visibilityState !== 'visible') return;
+  if ($('wbody-basalt_requests')) {
+    try { S.monitorData = await api('/api/basalt/monitor'); renderBasaltRequestsPanel(); } catch {}
+  }
+  if ($('wbody-basalt_logs') && !S.logsPaused) {
+    try { S.logsData = await api('/api/basalt/logs'); renderBasaltLogsPanel(); } catch {}
+  }
+}
+
+// BOOT
+S.layout = loadLayout();
+syncPresetButtons();
+renderDeck();
+refreshOverview(true);
+pollTelemetry();
+pollBasaltMonitor();
+pollOpenCodeTele();
+setInterval(pollTelemetry, 2500);
+setInterval(pollBasaltMonitor, 4000);
+setInterval(pollOpenCodeTele, 4000);
+setInterval(pollBenchmark, 750);
+setInterval(() => { if (document.visibilityState === 'visible') refreshOverview(true); }, 10000);
+</script>
+</body>
+</html>

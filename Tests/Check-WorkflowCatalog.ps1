@@ -3,7 +3,7 @@ $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'app/Skills.ps1')
 Add-Type -AssemblyName System.Windows.Forms
 $entries=@(Get-AwxSkillCatalog)
-if($entries.Count -ne 12){throw 'The workflow catalog must expose 12 separate entries.'}
+if($entries.Count -ne 13){throw 'The workflow catalog must expose 13 separate entries.'}
 $list=New-Object Windows.Forms.ListBox;$list.DisplayMember='name'
 try{
  foreach($entry in $entries){[void]$list.Items.Add($entry)}
@@ -18,6 +18,6 @@ try{
    if(-not $text.StartsWith('---')){throw 'A bundled guide has no skill frontmatter.'};$bundled++
   }elseif(-not $selected.url.StartsWith('https://github.com/')){throw 'Upstream references need a public GitHub source.'}
  }
- if($bundled -ne 8){throw 'Expected eight original bundled guides.'}
+ if($bundled -ne 9){throw 'Expected nine original bundled guides.'}
 }finally{$list.Dispose()}
-Write-Output 'Workflow catalog passed: all 12 entries select individually; eight local skill paths read successfully.'
+Write-Output 'Workflow catalog passed: all 13 entries select individually; nine local skill paths read successfully.'

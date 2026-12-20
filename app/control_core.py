@@ -17,6 +17,8 @@ import uuid
 import model_backends as backends
 import project_memory
 import training_local
+import opencode_integration
+import h3_coordinator
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
@@ -142,7 +144,7 @@ def port_open(port):
         return False
 
 
-def validate_profile(value, config=None):
+def validate_profile(value, config=None, previous=None):
     value = deepcopy(value)
     if not PROFILE_ID.fullmatch(str(value.get('id', ''))):
         raise ValueError('Invalid profile identifier.')
@@ -150,15 +152,18 @@ def validate_profile(value, config=None):
     if not name or len(name) > 64 or any(ord(c) < 32 for c in name):
         raise ValueError('Use a profile name with 1–64 printable characters.')
     value['name'] = name
+    unchanged_engine = bool(previous and value.get('enginePython', '') == previous.get('enginePython', ''))
     for field in ('workspaceRoot', 'enginePython'):
         path = value.get(field, '')
         if not isinstance(path, str) or any(c in path for c in ('\x00', '\r', '\n', '"')):
             raise ValueError('Choose a valid folder.')
-        if field == 'workspaceRoot' or path:
+        if field == 'workspaceRoot' or (path and not unchanged_engine):
             if not Path(path).is_absolute() or not Path(path).is_dir():
                 raise ValueError('Choose an existing folder on this PC.')
             value[field] = str(Path(path).resolve())
-    if value['enginePython'] and not (Path(value['enginePython']) / 'remote_execution.py').is_file():
+        elif path and Path(path).is_absolute() and Path(path).is_dir():
+            value[field] = str(Path(path).resolve())
+    if value['enginePython'] and not unchanged_engine and not (Path(value['enginePython']) / 'remote_execution.py').is_file():
         raise ValueError('The engine Python folder must contain remote_execution.py.')
     projects = list(Path(value['workspaceRoot']).glob('*.uproject'))
     value['unrealProjectName'] = projects[0].stem if len(projects) == 1 else ''
@@ -197,10 +202,10 @@ def save_profile(config, payload):
         candidate = deepcopy(payload['profile'])
         if payload.get('saveAsNew'):
             candidate['id'] = uuid.uuid4().hex
-        candidate = validate_profile(candidate, config)
+        old = next((p for p in state['profiles'] if p['id'] == candidate.get('id')), None)
+        candidate = validate_profile(candidate, config, previous=old)
         if any(p['name'].casefold() == candidate['name'].casefold() and p['id'] != candidate['id'] for p in state['profiles']):
             raise ValueError('That profile name is already in use.')
-        old = next((p for p in state['profiles'] if p['id'] == candidate['id']), None)
         if old and old['id'] == state['activeId'] and port_open(3080) and any(old[k] != candidate[k] for k in ('workspaceRoot', 'enginePython', 'unrealProjectName', 'model')):
             raise ValueError('Stop Harness before changing the active project or model. Existing chats stay intact.')
         if old:
@@ -365,8 +370,8 @@ def prepare_clients(config):
         entry['apply_patch_tool_type'] = None
     if not selected['reasoningEffort']:
         entry.update(supported_reasoning_levels=[], default_reasoning_level=None, supports_reasoning_effort_updates=False)
-    elif selected['reasoningEffort']=='xhigh':
-        entry['supported_reasoning_levels'].append(dict(effort='xhigh',description='Extended reasoning when the local model supports it'))
+    elif selected['reasoningEffort'] in ('xhigh', 'max'):
+        entry['supported_reasoning_levels'].append(dict(effort=selected['reasoningEffort'],description='Extended reasoning when the local model supports it'))
     write_json(codex / 'model-catalog.json', catalog)
     template = (ROOT / 'examples/dronekilla-local.config.toml').read_text(encoding='utf-8')
     if not (profile['unrealProjectName'] and profile['enginePython']):
@@ -429,4 +434,23 @@ def diagnose(config):
     if profile.get('useAndroid'):
         markers=any((Path(profile['workspaceRoot'])/name).is_file() for name in ('settings.gradle','settings.gradle.kts'))
         add('Android project',markers,'Read-only bridge enabled; Gradle settings found. Device and model execution are not validated.' if markers else 'Choose an Android Gradle project folder; bridge inspection remains bounded.')
+    try:
+        oc = opencode_integration.inspect(config)
+        if oc['installed']:
+            detail = f"Config ready ({len(oc['providerIds'])} provider(s), {len(oc['mcpServers'])} MCP server(s)" + (', h3-local registered).' if oc['hasH3Mcp'] else ').')
+            add('OpenCode Desktop', oc['configExists'], detail if oc['configExists'] else 'Installed; use Sync OpenCode to register local providers.')
+        else:
+            checks.append(dict(name='OpenCode Desktop', status='Optional', detail='Not detected on this PC.'))
+    except ValueError as exc:
+        add('OpenCode Desktop', False, str(exc))
+    try:
+        h3 = h3_coordinator.status(config, profile, include_gpus=False)
+        if h3['conflict'] or h3['h3Busy']:
+            add('MiniMax H3 / GPU handoff', False, h3['detail'])
+        elif h3['h3Running'] or h3['basaltRunning']:
+            add('MiniMax H3 / GPU handoff', True, h3['detail'])
+        else:
+            checks.append(dict(name='MiniMax H3 / GPU handoff', status='Optional', detail=h3['detail']))
+    except Exception:
+        checks.append(dict(name='MiniMax H3 / GPU handoff', status='Optional', detail='Local H3 status unavailable.'))
     return dict(version=VERSION, checks=checks, note='No generation request was sent. The report excludes prompts, credentials and personal paths.')

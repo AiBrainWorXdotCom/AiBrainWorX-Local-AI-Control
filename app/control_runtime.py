@@ -21,6 +21,8 @@ import backend_budget
 import guarded_stream
 import session_gateway
 import plugin_host
+import opencode_integration
+import h3_coordinator
 from context_policy import BudgetError, can_continue, fit_request
 
 MAX_BODY = 8 * 1024 * 1024
@@ -128,7 +130,7 @@ def make_server(config, port=8082, upstream_port=None):
                     # Counting occurs AFTER profile instructions, project memory and
                     # reasoning settings have been applied. Tokenizers never run inference.
                     strict = selected['backend'] == 'strata' and bool(config.get('StrataRoot'))
-                    strict = strict or (selected['backend'] == 'compatible' and route == '/v1/chat/completions')
+                    strict = strict or (selected['backend'] in ('compatible', 'llamacpp') and route == '/v1/chat/completions')
                     backend = backend_budget.Backend(selected, upstream_port, config, route)
                     if strict:
                         request, chat_session = session_gateway.prepare(config, profile, selected, request, route, backend, enrich)
@@ -236,7 +238,7 @@ def make_server(config, port=8082, upstream_port=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['state', 'save', 'select', 'prepare', 'diagnose', 'serve','models','model-status','memory-list','memory-save','memory-archive','memory-preview','handoff','updates','track-update-source','plugins','plugin-approve','plugin-memory-policy','plugin-memory-policy-status','plugin-panels','plugin-remove','plugin-archives','plugin-restore','chat','training-preflight','training-start','training-status','training-stop','training-latest'])
+    parser.add_argument('action', choices=['state', 'save', 'select', 'prepare', 'diagnose', 'serve','models','model-status','backend-spec','opencode-status','opencode-sync','h3-status','h3-free','gpu-handoff','memory-list','memory-save','memory-archive','memory-preview','handoff','updates','track-update-source','plugins','plugin-approve','plugin-memory-policy','plugin-memory-policy-status','plugin-panels','plugin-remove','plugin-archives','plugin-restore','chat','training-preflight','training-start','training-status','training-stop','training-latest'])
     parser.add_argument('--config', required=True)
     args = parser.parse_args()
     try:
@@ -251,7 +253,7 @@ def main():
             with make_server(config, port=port) as server:
                 server.serve_forever()
             return
-        payload = json.loads(sys.stdin.buffer.read().decode('utf-8-sig') or '{}') if args.action in ('save', 'select','models','memory-list','memory-save','memory-archive','memory-preview','updates','track-update-source','plugin-approve','plugin-memory-policy','plugin-panels','plugin-remove','plugin-restore','chat','training-preflight','training-start','training-status','training-stop','training-latest') else {}
+        payload = json.loads(sys.stdin.buffer.read().decode('utf-8-sig') or '{}') if args.action in ('save', 'select','models','backend-spec','opencode-sync','h3-status','h3-free','gpu-handoff','memory-list','memory-save','memory-archive','memory-preview','updates','track-update-source','plugin-approve','plugin-memory-policy','plugin-panels','plugin-remove','plugin-restore','chat','training-preflight','training-start','training-status','training-stop','training-latest') else {}
         profile = lambda: core.get_profile(core.ensure_state(config))
         if args.action=='chat':
             chosen=core.get_profile(core.ensure_state(config),payload.get('profileId'))
@@ -269,6 +271,12 @@ def main():
                       'select': lambda: core.select_profile(config, payload), 'prepare': lambda: core.prepare_clients(config),
                       'diagnose': lambda: core.diagnose(config),'models':lambda:backends.discover(config,payload),
                       'model-status':lambda:backends.status(config,profile()),
+                      'backend-spec':lambda:backends.launch_spec(config,profile()['model'],validate_files=bool(payload.get('validateFiles',True))),
+                      'opencode-status':lambda:opencode_integration.inspect(config),
+                      'opencode-sync':lambda:opencode_integration.sync(config,profile(),payload),
+                      'h3-status':lambda:h3_coordinator.status(config,profile(),include_gpus=bool(payload.get('includeGpus',True))),
+                      'h3-free':lambda:h3_coordinator.free_vram(config,payload.get('port')),
+                      'gpu-handoff':lambda:h3_coordinator.handoff_check(config,payload.get('target','llm'),profile(),free_idle=bool(payload.get('freeIdle',False))),
                       'memory-list':lambda:dict(items=memory.items(config,profile(),payload.get('query',''),payload.get('archived',False))),
                       'memory-save':lambda:memory.save(config,profile(),payload),
                       'memory-archive':lambda:memory.archive(config,profile(),payload),

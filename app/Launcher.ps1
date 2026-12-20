@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Gui','Start','Stop','Status','Open','UnrealStatus')][string]$Action = 'Gui', [string]$CaptureImage = '', [string]$CaptureFrames = '', [switch]$CaptureProcessSnapshot, [ValidateSet('Harness','Codex')][string]$Workspace = 'Harness', [string]$CaptureSettingsImage = '', [ValidateSet('Overview','Chat','Models','Memory','Training','Updates','Activity')][string]$CapturePage='Overview', [string]$ConfigPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'config.local.json'))
+﻿param([ValidateSet('Gui','WebUI','Start','Stop','Status','Open','UnrealStatus','SyncOpenCode','OpenOpenCode','H3Status','FreeH3')][string]$Action = 'Gui', [int]$WebPort = 8085, [string]$CaptureImage = '', [string]$CaptureFrames = '', [switch]$CaptureProcessSnapshot, [ValidateSet('OpenCode','Harness','Codex')][string]$Workspace = 'OpenCode', [string]$CaptureSettingsImage = '', [ValidateSet('Overview','Chat','Models','Memory','Training','Updates','Activity')][string]$CapturePage='Overview', [string]$ConfigPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'config.local.json'))
 $ErrorActionPreference = 'Stop'
 if($CaptureProcessSnapshot -and ($Action -ne 'Gui' -or $CaptureSettingsImage -or -not ($CaptureImage -or $CaptureFrames) -or $CapturePage -ne 'Activity')){throw 'CaptureProcessSnapshot requires only an Activity image or frame capture in Gui mode.'}
 $ConfigPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigPath)
@@ -124,6 +124,42 @@ function Open-Codex {
     return 'Local Codex CLI opened. The model and Harness remain under separate controls.'
 }
 
+function Get-OpenCodeStatus {
+    try {
+        $oc = Invoke-AwxOperation $settings $ConfigPath 'opencode-status'
+        if (-not $oc.installed) { return 'OpenCode Desktop not detected on this PC. Install it or set OpenCodeConfigPath.' }
+        if (-not $oc.configExists) { return 'OpenCode Desktop found. Click Sync config to register the active local model.' }
+        $h3Note = if ($oc.hasH3Mcp) { ', h3-local MCP active' } else { '' }
+        $renderNote = if ($oc.hasRenderCommand) { ', /render ready' } else { '' }
+        return ('OpenCode ready: {0} provider(s), {1} MCP(s){2}{3}.' -f @($oc.providerIds).Count,@($oc.mcpServers).Count,$h3Note,$renderNote)
+    } catch { return $_.Exception.Message }
+}
+
+function Sync-OpenCode {
+    $result = Invoke-AwxOperation $settings $ConfigPath 'opencode-sync' @{includeH3=$true; reload=$true}
+    $backupNote = if ($result.backupFile) { ' Backup: ' + $result.backupFile + '.' } else { '' }
+    return ('Synced {0} into opencode.json ({1} MCP(s) preserved). {2}{3}' -f $result.modelRef,@($result.preservedMcpServers).Count,$result.reloadDetail,$backupNote)
+}
+
+function Open-OpenCode {
+    $exe = if ($settings.OpenCodeDesktop) { [string]$settings.OpenCodeDesktop } else { Join-Path $env:LOCALAPPDATA 'Programs\ai.opencode.desktop\opencode-desktop.exe' }
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'OpenCode Desktop executable was not found. Install OpenCode Desktop or set OpenCodeDesktop in config.local.json.' }
+    Start-Process -FilePath $exe | Out-Null
+    return 'OpenCode Desktop opened. Use Sync config after switching local model profiles.'
+}
+
+function Clear-H3Vram {
+    $result = Invoke-AwxOperation $settings $ConfigPath 'h3-free' @{}
+    return $result.detail
+}
+
+function Open-H3Output {
+    $dir = if ($settings.H3OutputDir) { [string]$settings.H3OutputDir } else { '' }
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { throw 'Set H3OutputDir in config.local.json or open a local MP4 via Chat -> Open video.' }
+    Start-Process -FilePath "$env:SystemRoot\explorer.exe" -ArgumentList ('"{0}"' -f $dir) | Out-Null
+    return 'Opened local H3 output directory.'
+}
+
 function Get-UnrealStatus {
     $selected = $script:launchState.active
     if (-not ($selected.unrealProjectName -and $selected.enginePython)) { return 'Unreal tools are optional. Choose the project and engine folder in Settings.' }
@@ -156,6 +192,11 @@ switch ($Action) {
     'Status' { Get-HarnessStatus; Get-QwenStatus; return }
     'Open' { Open-Harness; return }
     'UnrealStatus' { Get-UnrealStatus; return }
+    'SyncOpenCode' { Sync-OpenCode; return }
+    'OpenOpenCode' { Open-OpenCode; return }
+    'H3Status' { (Invoke-AwxOperation $settings $ConfigPath 'h3-status' @{includeGpus=$true}).detail; return }
+    'FreeH3' { Clear-H3Vram; return }
+    'WebUI' { & $Python (Join-Path $PSScriptRoot 'web_ui.py') --config $ConfigPath --port $WebPort; return }
 }
 
 . (Join-Path $PSScriptRoot 'Desktop.ps1')

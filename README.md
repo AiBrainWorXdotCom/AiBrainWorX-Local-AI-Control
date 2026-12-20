@@ -16,6 +16,26 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 [Product overview](https://aibrainworx.com/qwen-38-coder-12gb-gpu-ryzen5-strata-codex-unreal/) · [OpenSourceCoder.com model library](https://opensourcecoder.com/models/) · [MIT license](LICENSE) · [Security](SECURITY.md)
 
+## December launcher update
+
+Use the Windows desktop launcher for model and coding-client controls, or open the
+new dockable Web UI for monitoring, benchmarks, local chat, and model discovery.
+
+| Workspace | What you can do |
+| --- | --- |
+| **Vibe Code** | Start a model, sync its profile to OpenCode, and open or pair the OpenCode workspace. |
+| **Benchmark** | Run local speed, reasoning, instruction-following, and long-context retrieval suites. |
+| **Telemetry Ops** | Watch GPU, RAM, disk and model activity, check the H3 queue, and release idle render memory. |
+| **Model Lab** | Browse the expanded source-linked catalog and configure a Basalt, llama.cpp, or external model profile. |
+
+On two 12 GB RTX 3060s, Basalt running Qwen4-35B-A3B Heretic Q4_K_S MTP averaged
+**103.0 tok/s** across three short throughput tests and reached **112.1 tok/s**
+on the coding test. The live capture shows **101.9 tok/s** during generation.
+
+![Completed Basalt benchmark with 103.0 tokens per second average decode and 3 of 3 checks passed](media/aibrainworx-webui-benchmark.png)
+
+[Benchmark method and live screenshot](docs/launcher-workstation.md#measured-basalt-run) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
+
 ## Built with Codex orchestration and local Qwen
 
 AiBrainWorX directs the product. **Codex is our development orchestrator**: it plans changes, coordinates focused reviews, implements integrations, runs checks and prepares GitHub and website updates. The October 25 review session used **GPT-6.1 Sol with Ultra reasoning**, verified from its session configuration.
@@ -32,7 +52,7 @@ Start on **64-bit Windows 10/11** with an internet connection for initial depend
 2. Double-click **Setup.cmd**. In **Step 1**, answer `y` to install missing Python / Node.js prerequisites through Windows Package Manager, or follow the printed official manual links. Python must be working **64-bit 3.10+** with SQLite and venv; setup offers Python 3.12. Node.js LTS includes npm. Git is offered only if you choose Strata. Installer dialogs may ask for approval; declined/failed installs stop with recovery instructions.
 3. In **Step 2**, choose `1` for Strata, `2` for Ollama, `3` for LM Studio or `4` for a local compatible server. Reuse an existing Strata model or approve its guided setup. Large downloads begin only after you type `DOWNLOAD`. For other backends, install/load the model in that app first, then enter its API address and exact installed model ID.
 4. In **Step 3**, approve the official coding-client packages. In **Step 4**, choose a project folder for the assistant to work in. An empty folder is fine. Unreal integration is optional.
-5. Wait for **Setup complete**, then double-click **Launch.cmd**. Start the selected Strata model and wait for green **Running**. Other backends are started in their own apps.
+5. Wait for **Setup complete**, then double-click **Launch.cmd**. Start your managed model and wait for green **Running**. For an external backend, start the server in its own app.
 6. Open **Chat** to try a message. For coding, choose **DeepSeek Harness** on **Overview**, click **Start**, wait until ready, then **Open chat**. Codex CLI is an alternative client; it is not required to use Harness.
 
 If an installation fails, read the last message, fix that prerequisite and rerun `Setup.cmd`. Existing downloads are retained. [Detailed steps, manual commands, common errors and a no-download prerequisite check](docs/first-run.md).
@@ -91,9 +111,23 @@ The context field describes the backend configuration; it does not resize its ca
 | Backend | Default API | Lifecycle |
 | --- | --- | --- |
 | Strata | `http://127.0.0.1:8081/v1` | Start/stop the selected installed configuration |
+| Basalt (Ampere 1M) | `http://127.0.0.1:8083/v1` | Start/stop managed `.basalt` server (`q4_0`/`int8` KV, peer dual-GPU, optional `--vision dynamic`) |
+| llama.cpp (managed) | `http://127.0.0.1:8080/v1` | Start/stop managed `llama-server.exe` + `.gguf` weights (`q8_0`/`q4_0`/`f16` KV) |
 | Ollama | `http://127.0.0.1:11434/v1` | Start and load in Ollama |
 | LM Studio | `http://127.0.0.1:1234/v1` | Start and load in LM Studio |
-| llama.cpp / llama-swap | `http://127.0.0.1:8080/v1` | Start and configure separately |
+| Compatible API / llama-swap | `http://127.0.0.1:8080/v1` | Start and configure separately |
+
+The Web UI uses a per-process session token for its local API and checks the browser origin
+before accepting state changes. Open the launcher URL directly in the browser. HumanEval
+is disabled until code generated by a model can be evaluated inside a sandbox. The other
+benchmark suites remain available.
+
+## Coding clients and local video handoff
+
+Choose **DeepSeek Harness**, **OpenCode Desktop**, or optional **Codex CLI** directly from **Workspace → Coding Client**:
+
+- **OpenCode Desktop:** **Sync config** updates `~/.config/opencode/opencode.json` with a timestamped backup first, preserves all existing MCP entries and unrelated providers, optionally registers a local MiniMax H3 MCP (`h3-local`) and `/render` command when configured in `config.local.json`, and reloads via `opencode-cli reload`. **Open OpenCode** launches the installed Desktop app.
+- **Local Video / GPU Handoff (MiniMax H3):** **Workspace** displays live ComfyUI loopback queue status (`8191` and optional isolated `8192`), GPU VRAM usage, and a **Free H3 VRAM** action that releases idle ComfyUI memory while refusing to interrupt active or queued renders. Managed dual-GPU Basalt startup checks H3 queue safety automatically so Basalt and H3 renders do not collide on GPU memory.
 
 The settings service on **127.0.0.1:8082** forwards Chat Completions and Responses requests to the saved connection. Only loopback HTTP destinations are accepted. Ollama Responses calls must be stateless. Switching connections does not unload the old model; stop it in its owning app to release memory. Incoming client credentials are not forwarded; the service reads a configured environment-variable key instead. Other software on the PC can still access loopback services.
 

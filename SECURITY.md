@@ -12,6 +12,15 @@ The model and Harness bind to loopback. This launcher does not open firewall
 ports or configure a public tunnel. Other processes on the same computer may
 still reach local services. Keep Harness sign-in URLs and logs private.
 
+The optional Web UI binds to 127.0.0.1 (port 8085 by default). It validates
+the Host header, requires a per-process token for private API routes, and
+requires same-origin JSON for writes. Its pages block embedding and restrict
+script execution. The local chat client connects to the selected loopback port
+directly and does not follow redirects. These checks protect against browser
+cross-origin requests; a process running on the same PC can still reach local
+services. Keep the UI on loopback. HumanEval is disabled until model-generated code
+can be evaluated in a sandbox.
+
 The request-settings service also binds only to loopback, on port 8082. It
 checks Host/Origin, accepts a fixed set of model API routes and rejects oversized
 requests. It is not an authenticated boundary against other software on this PC.

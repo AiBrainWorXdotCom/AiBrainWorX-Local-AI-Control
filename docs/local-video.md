@@ -50,3 +50,21 @@ one. H.264/AAC MP4 is a useful interchange format; codec availability varies.
 Media is selected explicitly, kept local and never uploaded to the text model.
 Arbitrary media URLs in model replies are not automatically opened. There is
 currently no automatic render submission or render-completion attachment.
+
+## MiniMax H3 and dual-GPU handoff
+
+When running a local MiniMax H3 ComfyUI backend (default loopback port `8191`,
+plus optional isolated `pi-H3` port `8192`), **Workspace → Local Video / GPU
+Handoff** reports live queue status, dual-GPU conflicts, and VRAM usage:
+
+- **Check H3 / GPU** queries `/system_stats` and `/queue` on loopback without
+  starting any process or render.
+- **Free H3 VRAM** (also available in **Chat → Open video**) sends `POST /free`
+  only when ComfyUI has no running or pending jobs, releasing cached VRAM before
+  starting a local LLM.
+- Managed dual-GPU **Basalt** startup checks H3 queue safety automatically and
+  refuses to start while an H3 render is queued or active.
+- Configure optional paths (`H3ServerScript`, `H3McpPython`, `H3OutputDir`,
+  `H3ComfyPort`, `H3PiPort`) in private `config.local.json` so **OpenCode
+  Desktop → Sync config** can register `h3-local` while keeping all other MCP
+  servers untouched.

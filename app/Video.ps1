@@ -1,8 +1,9 @@
-﻿# Explicit local-file playback, inside Chat. No media links from model text run.
+﻿# Explicit local-file playback and H3 VRAM release, inside Chat. No media links from model text run.
 $script:videoHost=$null
 $videoPanel=Ui-Box $chat 354 111 444 365;$videoPanel.Visible=$false
-$videoCaption=Ui-Label $videoPanel 'LOCAL VIDEO / NO UPLOAD' 12 8 420 24 8 $true
-$videoNote=Ui-Label $videoPanel 'Choose a completed local MP4. The video generator runs separately.' 12 44 420 70 10
+$videoCaption=Ui-Label $videoPanel 'LOCAL VIDEO / NO UPLOAD' 12 8 310 24 8 $true
+[void](Ui-Button $videoPanel 'Free H3 VRAM' 326 2 112 {try{$feedback.Text=Clear-H3Vram;Queue-H3Status}catch{$feedback.Text=$_.Exception.Message}})
+$videoNote=Ui-Label $videoPanel 'Choose a completed local MP4 (including MiniMax H3 outputs). Use Overview to coordinate Basalt and H3 GPU handoff.' 12 44 420 70 10
 function Close-ChatVideo {
  if($script:videoHost){try{$script:videoHost.Player.controls.stop();$script:videoHost.Dispose()}catch{};$script:videoHost=$null}
  $videoPanel.Visible=$false;$chatOutput.SetBounds(32,111,766,365)

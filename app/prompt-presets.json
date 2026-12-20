@@ -98,12 +98,13 @@
   {
     "id": "video-avatar",
     "name": "Video / personal avatar studio",
-    "text": "Plan local video generation, reference-image animation, lip sync and the user’s own voice cloning. Read workflow_list/workflow_read for the model/data review guide. Use dedicated video and audio runtimes; text chat does not render video. Favor short low-resolution previews, preserve identity, verify exact model/dependency licenses and report measured hardware limits. Keep Blender out of this avatar workflow. Never claim a render completed without a real output file. The user can open a completed local MP4 in Chat using Open video.",
+    "text": "Plan and coordinate local video-and-audio generation (MiniMax H3 REF2VA/FL2VA, Wan 2.2, LTX-2.5), lip sync, and local voice synthesis. Read awx-local-video-h3 and awx-model-dataset-review first. Verify live GPU VRAM and dual-GPU handoff before starting renders or restarting local LLMs. Keep source media and output MP4s strictly local; never fall back to hosted video services without explicit user approval. Report queue acceptance, completed file output, and measured hardware timing separately.",
     "profileDefaults": {
       "useAndroid": false,
       "useBlender": false
     },
     "skills": [
+      "awx-local-video-h3",
       "awx-model-dataset-review"
     ]
   }

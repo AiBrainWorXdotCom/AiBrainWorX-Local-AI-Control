@@ -50,6 +50,33 @@ function Invoke-AwxOperation($Settings,[string]$ConfigPath,[string]$Action,$Payl
     return (Complete-AwxOperation $operation)
 }
 
+function Start-AwxDetachedProcess([string]$PythonExe,[string]$FilePath,[string[]]$ArgumentList,[string]$WorkingDirectory,[string]$StdoutPath,[string]$StderrPath) {
+    # Launch long-lived local daemons with explicit Windows handle isolation so
+    # they never inherit a parent lifecycle script's redirected stdout/stderr pipes.
+    $py = if($PythonExe -and (Test-Path -LiteralPath $PythonExe -PathType Leaf)){$PythonExe}else{''}
+    if($py){
+        $spec = @{file=$FilePath;args=@($ArgumentList);cwd=$WorkingDirectory;stdout=$StdoutPath;stderr=$StderrPath} | ConvertTo-Json -Depth 4 -Compress
+        $code = "import json,subprocess,sys;s=json.load(sys.stdin);o=open(s['stdout'],'wb');e=open(s['stderr'],'wb');p=subprocess.Popen([s['file'],*s['args']],cwd=s['cwd'] or None,stdin=subprocess.DEVNULL,stdout=o,stderr=e,close_fds=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0));o.close();e.close();print(p.pid)"
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = $py
+        $psi.Arguments = '-c "{0}"' -f $code
+        $psi.UseShellExecute = $false;$psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true;$psi.RedirectStandardOutput = $true;$psi.RedirectStandardError = $true
+        $proc = New-Object Diagnostics.Process;$psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false);$proc.StartInfo = $psi
+        try {
+            [void]$proc.Start()
+            $proc.StandardInput.Write($spec);$proc.StandardInput.Close()
+            $out = $proc.StandardOutput.ReadToEnd();$err = $proc.StandardError.ReadToEnd()
+            if(-not $proc.WaitForExit(10000)){$proc.Kill();throw 'Detached process launch timed out.'}
+            if($proc.ExitCode -ne 0){throw ('Detached process launch failed: '+$err.Trim())}
+            return [int]$out.Trim()
+        } finally { $proc.Dispose() }
+    }
+    $joined = (@($ArgumentList) | ForEach-Object { $a=[string]$_; if($a -match '[\s"]'){'"'+$a.Replace('"','\"')+'"'}else{$a} }) -join ' '
+    $started = Start-Process -FilePath $FilePath -ArgumentList $joined -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath -PassThru
+    return $started.Id
+}
+
 function Start-AwxService($Settings,[string]$ConfigPath) {
     # HELP-ISOLATION: separate test workspaces use a distinct loopback port and mutex.
     $gatewayPort=if($Settings.GatewayPort){[int]$Settings.GatewayPort}else{8082}
@@ -69,7 +96,7 @@ function Start-AwxService($Settings,[string]$ConfigPath) {
             if ($health.version -eq $expected.version) { return }
             $connections=@(Get-NetTCPConnection -LocalPort $gatewayPort -State Established -ErrorAction SilentlyContinue)
             if($connections.Count){throw 'Wait for active model requests to finish before updating the settings service.'}
-            $owned=@(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object {$_.ExecutablePath -eq $Settings.PythonExecutable -and $_.CommandLine -and $_.CommandLine.IndexOf(('"'+$scriptPath+'"'),[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine.IndexOf(('"'+$ConfigPath+'"'),[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine.Contains(' serve ')})
+            $owned=@(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object {$_.ExecutablePath -eq $Settings.PythonExecutable -and $_.CommandLine -and $_.CommandLine -match ('(?:"|\s|^)'+[regex]::Escape($scriptPath)+'(?:"|\s|$)') -and $_.CommandLine -match ('(?:"|\s|^)'+[regex]::Escape($ConfigPath)+'(?:"|\s|$)') -and $_.CommandLine.Contains(' serve ')})
             if($owned.Count -ne 1){throw 'An older settings service needs to be closed before this update can start.'}
             $verified=Get-CimInstance Win32_Process -Filter ('ProcessId = '+$owned[0].ProcessId)
             if($verified.CreationDate -ne $owned[0].CreationDate){throw 'The settings service changed. Try again.'}
@@ -85,10 +112,9 @@ function Start-AwxService($Settings,[string]$ConfigPath) {
             if ($pending.AsyncWaitHandle.WaitOne(100) -and $socket.Connected) { throw ('Port '+$gatewayPort+' is occupied. Diagnostics can help identify the conflict.') }
         } finally { $socket.Dispose() }
     }
-    $arguments = '"{0}" serve --config "{1}"' -f $scriptPath,$ConfigPath
     $logs = Join-Path $Settings.StateRoot 'logs'
     [void][IO.Directory]::CreateDirectory($logs)
-    Start-Process -FilePath $Settings.PythonExecutable -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logs 'control-stdout.log') -RedirectStandardError (Join-Path $logs 'control-stderr.log') | Out-Null
+    [void](Start-AwxDetachedProcess $Settings.PythonExecutable $Settings.PythonExecutable @($scriptPath,'serve','--config',$ConfigPath) (Split-Path $scriptPath -Parent) (Join-Path $logs 'control-stdout.log') (Join-Path $logs 'control-stderr.log'))
     for ($attempt=0; $attempt -lt 20; $attempt++) {
         Start-Sleep -Milliseconds 150
         try {

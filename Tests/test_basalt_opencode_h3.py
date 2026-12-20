@@ -1,0 +1,452 @@
+"""Unit tests for Basalt, managed llama.cpp, OpenCode Desktop sync, and H3 GPU handoff."""
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+import control_core as core
+import h3_coordinator as h3
+import live_benchmark
+import re
+import web_ui
+import model_backends as backends
+import opencode_integration as oc
+
+
+@contextmanager
+def mock_server(handler):
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    srv.daemon_threads = True
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield srv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(3)
+
+
+class BasaltAndLlamaTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.workspace = self.root / 'project'
+        self.workspace.mkdir()
+        self.basalt_bin = self.root / 'basalt' / 'bin'
+        self.basalt_bin.mkdir(parents=True)
+        self.basalt_exe = self.basalt_bin / 'basalt.exe'
+        self.basalt_exe.write_bytes(b'stub')
+        self.basalt_weights = self.root / 'qwen4.basalt'
+        self.basalt_weights.write_bytes(b'stub')
+        self.llama_exe = self.root / 'llama-server.exe'
+        self.llama_exe.write_bytes(b'stub')
+        self.gguf_weights = self.root / 'model.gguf'
+        self.gguf_weights.write_bytes(b'stub')
+        self.config = dict(
+            StateRoot=str(self.root / 'state'),
+            WorkspaceRoot=str(self.workspace),
+            PythonExecutable=sys.executable,
+            HarnessEntry=__file__,
+            ModelBackend='basalt',
+            ModelId='Qwen4-Heretic',
+            BasaltExecutable=str(self.basalt_exe),
+            BasaltModelPath=str(self.basalt_weights),
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_basalt_normalize_and_launch_spec(self):
+        model = dict(
+            backend='basalt',
+            baseUrl='http://127.0.0.1:8083/v1',
+            modelId='Qwen4-Heretic',
+            contextWindow=1048576,
+            vision=True,
+            reasoningEffort='max',
+            executablePath=str(self.basalt_exe),
+            modelPath=str(self.basalt_weights),
+            kvMode='q4_0',
+            gpuMode='peer',
+            peerExclusive=True,
+            peerReserveMib=128,
+            maxRunning=1,
+            releaseVramCommit=True,
+        )
+        spec = backends.launch_spec(self.config, model)
+        self.assertTrue(spec['managed'])
+        self.assertTrue(spec['dualGpu'])
+        self.assertEqual(spec['port'], 8083)
+        self.assertEqual(spec['cwd'], str(self.basalt_bin.parent.resolve()))
+        for flag in ('--gpu-mode', 'peer', '--peer-exclusive', '--kv', 'q4_0', '--vision', 'dynamic', '--media-cache', '--release-vram-commit'):
+            self.assertIn(flag, spec['args'])
+
+        single = dict(model, gpuMode='single', gpuDevice=1, vision=False, kvMode='int8')
+        single_spec = backends.launch_spec(self.config, single)
+        self.assertFalse(single_spec['dualGpu'])
+        self.assertEqual(single_spec['gpuDevice'], 1)
+        gpu_idx = single_spec['args'].index('--gpu')
+        self.assertEqual(single_spec['args'][gpu_idx + 1], '1')
+        self.assertNotIn('--vision', single_spec['args'])
+        self.assertIn('int8', single_spec['args'])
+
+        with self.assertRaises(ValueError):
+            backends.normalize(dict(model, kvMode='invalid'), self.config)
+        with self.assertRaises(ValueError):
+            backends.normalize(dict(model, gpuDevice=99), self.config)
+        with self.assertRaises(ValueError):
+            backends.normalize(dict(model, modelPath=str(self.gguf_weights)), self.config)
+
+    def test_basalt_discover_and_loading_status(self):
+        state = {'loading': True}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                payload = {
+                    'data': [{
+                        'id': 'Qwen4-Heretic',
+                        'context_length': 1048576,
+                        'status': {'value': 'loading' if state['loading'] else 'loaded'},
+                        'architecture': {'input_modalities': ['text', 'image']},
+                    }]
+                }
+                raw = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        with mock_server(Handler) as srv:
+            profile = dict(model=dict(
+                backend='basalt',
+                baseUrl=f'http://127.0.0.1:{srv.server_port}/v1',
+                modelId='Qwen4-Heretic',
+                contextWindow=1048576,
+            ))
+            found = backends.discover(self.config, profile['model'])
+            self.assertEqual(found['models'][0]['contextWindow'], 1048576)
+            self.assertTrue(found['models'][0]['vision'])
+
+            loading_status = backends.status(self.config, profile)
+            self.assertFalse(loading_status['ready'])
+            self.assertEqual(loading_status['state'], 'starting')
+
+            state['loading'] = False
+            ready_status = backends.status(self.config, profile)
+            self.assertTrue(ready_status['ready'])
+            self.assertEqual(ready_status['state'], 'running')
+
+    def test_llamacpp_normalize_launch_spec_and_health_loading(self):
+        model = dict(
+            backend='llamacpp',
+            baseUrl='http://127.0.0.1:8080/v1',
+            modelId='qwen4-ud',
+            contextWindow=65536,
+            executablePath=str(self.llama_exe),
+            modelPath=str(self.gguf_weights),
+            kvMode='q8_0',
+            gpuLayers=99,
+            splitMode='layer',
+            mainGpu=1,
+            tensorSplit='50, 50',
+            batchSize=512,
+            ubatchSize=512,
+        )
+        spec = backends.launch_spec(self.config, model)
+        self.assertTrue(spec['managed'])
+        self.assertTrue(spec['dualGpu'])
+        self.assertEqual(spec['mainGpu'], 1)
+        for flag in ('-m', '--alias', 'qwen4-ud', '--split-mode', 'layer', '--main-gpu', '1', '--tensor-split', '50,50', '-fa', 'on', '-ctk', 'q8_0', '--jinja'):
+            self.assertIn(flag, spec['args'])
+        with self.assertRaises(ValueError):
+            backends.normalize(dict(model, tensorSplit='50;whoami'), self.config)
+        with self.assertRaises(ValueError):
+            backends.normalize(dict(model, splitMode='invalid'), self.config)
+
+        health_code = {'code': 503}
+
+        class LlamaHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == '/health':
+                    raw = b'{"status":"loading"}' if health_code['code'] == 503 else b'{"status":"ok"}'
+                    self.send_response(health_code['code'])
+                    self.send_header('Content-Length', str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                raw = json.dumps({'data': [{'id': 'qwen4-ud'}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        with mock_server(LlamaHandler) as srv:
+            profile = dict(model=dict(model, baseUrl=f'http://127.0.0.1:{srv.server_port}/v1'))
+            self.assertEqual(backends.status(self.config, profile)['state'], 'starting')
+            health_code['code'] = 200
+            ready = backends.status(self.config, profile)
+            self.assertTrue(ready['ready'])
+            self.assertEqual(ready['state'], 'running')
+
+    def test_offline_disk_discovery_filters_shards_and_aux_files(self):
+        models_dir = self.root / 'weights'
+        models_dir.mkdir()
+        (models_dir / 'Qwen4-Heretic.basalt').write_bytes(b'stub')
+        (models_dir / 'Qwen4-UD-00001-of-00002.gguf').write_bytes(b'stub')
+        (models_dir / 'Qwen4-UD-00002-of-00002.gguf').write_bytes(b'stub')
+        (models_dir / 'mmproj-BF16.gguf').write_bytes(b'stub')
+        (models_dir / 'Qwen4-LoRA.gguf').write_bytes(b'stub')
+        (models_dir / 'ggml-vocab-qwen2.gguf').write_bytes(b'stub')
+        cfg = dict(
+            self.config,
+            ModelRoots=[str(models_dir)],
+            BasaltModelPath='',
+            LlamaServerExecutable=str(self.llama_exe),
+        )
+        # Port 1 is closed; offline disk discovery must still list local weights.
+        found_basalt = backends.discover(cfg, {'backend': 'basalt', 'baseUrl': 'http://127.0.0.1:1/v1'})
+        self.assertEqual([m['modelId'] for m in found_basalt['models']], ['Qwen4-Heretic'])
+        self.assertEqual(found_basalt['models'][0]['executablePath'], str(self.basalt_exe))
+
+        found_llama = backends.discover(cfg, {'backend': 'llamacpp', 'baseUrl': 'http://127.0.0.1:1/v1'})
+        self.assertEqual([m['modelId'] for m in found_llama['models']], ['Qwen4-UD'])
+        self.assertTrue(found_llama['models'][0]['modelPath'].endswith('Qwen4-UD-00001-of-00002.gguf'))
+        self.assertEqual(found_llama['models'][0]['executablePath'], str(self.llama_exe))
+
+    def test_stale_optional_engine_python_does_not_block_model_switch(self):
+        engine = self.root / 'UE_Old'
+        engine.mkdir()
+        (engine / 'remote_execution.py').touch()
+        cfg = dict(self.config, EnginePython=str(engine))
+        state = core.ensure_state(cfg)
+        # Simulate Unreal being uninstalled later while the user only switches models.
+        (engine / 'remote_execution.py').unlink()
+        updated = json.loads(json.dumps(state['profiles'][0]))
+        updated['model'] = dict(
+            backend='llamacpp',
+            baseUrl='http://127.0.0.1:8080/v1',
+            modelId='qwen4-ud',
+            contextWindow=65536,
+            executablePath=str(self.llama_exe),
+            modelPath=str(self.gguf_weights),
+        )
+        with patch.object(core, 'port_open', return_value=False):
+            saved = core.save_profile(cfg, dict(profile=updated, revision=state['revision'], saveAsNew=False))
+            self.assertEqual(saved['active']['model']['backend'], 'llamacpp')
+            # Explicitly entering a new invalid enginePython must still be rejected.
+            bad = json.loads(json.dumps(saved['active']))
+            bad['enginePython'] = str(self.root / 'missing-engine')
+            with self.assertRaises(ValueError):
+                core.save_profile(cfg, dict(profile=bad, revision=saved['revision'], saveAsNew=False))
+
+
+class OpenCodeAndH3Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.workspace = self.root / 'project'
+        self.workspace.mkdir()
+        self.oc_path = self.root / 'opencode.json'
+        self.h3_script = self.root / 'server.py'
+        self.h3_script.write_text('# stub\n', encoding='utf-8')
+        self.config = dict(
+            StateRoot=str(self.root / 'state'),
+            WorkspaceRoot=str(self.workspace),
+            PythonExecutable=sys.executable,
+            HarnessEntry=__file__,
+            ModelBackend='basalt',
+            ModelId='Qwen4-Heretic',
+            OpenCodeConfigPath=str(self.oc_path),
+            H3ServerScript=str(self.h3_script),
+        )
+        self.profile = core.default_profile(self.config)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_opencode_sync_preserves_existing_mcps_and_creates_backup(self):
+        existing = {
+            '$schema': 'https://opencode.ai/config.json',
+            'model': 'basalt/existing',
+            'providers': {'other': {'name': 'Other', 'models': {'m1': {'modelID': 'm1'}}}},
+            'mcp': {
+                'servers': {
+                    'unreal-5-9': {'type': 'remote', 'url': 'http://127.0.0.1:8000/mcp'},
+                    'blender': {'type': 'local', 'command': ['blender-mcp']},
+                }
+            },
+        }
+        self.oc_path.write_text(json.dumps(existing), encoding='utf-8')
+        result = oc.sync(self.config, self.profile, {'includeH3': True, 'reload': False})
+        self.assertTrue(result['synced'])
+        self.assertTrue(result['h3Registered'])
+        self.assertTrue(result['renderRegistered'])
+        self.assertTrue(result['backupFile'].startswith('opencode.json.bak-awx-'))
+        self.assertTrue((self.root / result['backupFile']).is_file())
+        self.assertEqual(result['preservedMcpServers'], ['blender', 'h3-local', 'unreal-5-9'])
+
+        saved = json.loads(self.oc_path.read_text(encoding='utf-8'))
+        self.assertIn('other', saved['providers'])
+        self.assertIn('basalt', saved['providers'])
+        self.assertEqual(saved['model'], 'basalt/existing')
+        self.assertIn('render', saved['commands'])
+        self.assertIn('Never send the images to a hosted provider', saved['commands']['render']['template'])
+
+        info = oc.inspect(self.config)
+        self.assertTrue(info['hasH3Mcp'])
+        self.assertTrue(info['hasRenderCommand'])
+
+    def test_opencode_sync_preserves_custom_settings_and_commands(self):
+        config = {
+            'providers': {'basalt': {'settings': {'baseURL': 'http://127.0.0.1:8083/v1', 'headers': {'X-Example': 'test'}}}},
+            'mcp': {'servers': {'h3-local': {'type': 'local', 'command': ['existing'], 'timeout': 3000}}},
+            'commands': {'render': {'template': 'custom render'}},
+        }
+        self.oc_path.write_text(json.dumps(config), encoding='utf-8')
+        oc.sync(self.config, self.profile, {'includeRenderCommand': True, 'reload': False})
+        updated = json.loads(self.oc_path.read_text(encoding='utf-8'))
+        self.assertEqual(updated['providers']['basalt']['settings'], config['providers']['basalt']['settings'])
+        self.assertEqual(updated['mcp'], config['mcp'])
+        self.assertEqual(updated['commands'], config['commands'])
+
+    def test_opencode_sync_rejects_endpoint_conflicts(self):
+        config = {'providers': {'basalt': {'settings': {'baseURL': 'http://127.0.0.1:9999/v1'}}}}
+        raw = json.dumps(config)
+        self.oc_path.write_text(raw, encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'different endpoint'):
+            oc.sync(self.config, self.profile, {'reload': False})
+        self.assertEqual(self.oc_path.read_text(encoding='utf-8'), raw)
+
+    def test_opencode_sync_refuses_corrupt_json(self):
+        self.oc_path.write_text('{broken json', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            oc.sync(self.config, self.profile, {'reload': False})
+
+    def test_h3_coordinator_blocks_on_busy_and_frees_when_idle(self):
+        state = {'running': 1, 'freed': 0, 'bad_queue': False}
+
+        class ComfyHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == '/system_stats':
+                    raw = json.dumps({'system': {'comfyui_version': '0.44.0'}}).encode()
+                elif self.path == '/queue':
+                    raw = json.dumps({} if state['bad_queue'] else {
+                        'queue_running': ['job1'] if state['running'] else [], 'queue_pending': [],
+                    }).encode()
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                length = int(self.headers.get('Content-Length', '0'))
+                if length:
+                    self.rfile.read(length)
+                if self.path == '/free':
+                    state['freed'] += 1
+                    self.send_response(200)
+                    self.send_header('Content-Length', '2')
+                    self.end_headers()
+                    self.wfile.write(b'{}')
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        with mock_server(ComfyHandler) as comfy:
+            cfg = dict(self.config, H3ComfyPort=comfy.server_port, H3PiPort=1, BasaltPort=1)
+            def request_comfy(port, *args, **kwargs):
+                if port == cfg['H3PiPort']:
+                    raise ConnectionRefusedError()
+                return original_request(port, *args, **kwargs)
+
+            original_request = h3._comfy_request
+            with patch.object(h3, '_port_open', return_value=False), patch.object(h3, '_comfy_request', side_effect=request_comfy):
+                busy_check = h3.handoff_check(cfg, 'llm', self.profile, free_idle=True)
+                self.assertFalse(busy_check['allowed'])
+                self.assertEqual(busy_check['action'], 'wait_h3')
+                with self.assertRaises(ValueError):
+                    h3.free_vram(cfg)
+
+                state['running'] = 0
+                state['bad_queue'] = True
+                unknown = h3.handoff_check(cfg, 'llm', self.profile, free_idle=True)
+                self.assertFalse(unknown['allowed'])
+                self.assertEqual(unknown['action'], 'check_h3')
+                with self.assertRaises(ValueError):
+                    h3.free_vram(cfg)
+                with self.assertRaises(ValueError):
+                    h3.free_vram(cfg, port=8080)
+                self.assertEqual(state['freed'], 0)
+
+                state['bad_queue'] = False
+                idle_check = h3.handoff_check(cfg, 'llm', self.profile, free_idle=True)
+                self.assertTrue(idle_check['allowed'])
+                self.assertEqual(idle_check['action'], 'freed_h3')
+                self.assertEqual(state['freed'], 1)
+
+            with patch.object(h3, '_port_open', return_value=True):
+                h3_blocked = h3.handoff_check(cfg, 'h3', self.profile)
+                self.assertFalse(h3_blocked['allowed'])
+                self.assertEqual(h3_blocked['action'], 'stop_basalt')
+
+
+class WebSecurityTests(unittest.TestCase):
+    def test_web_actions_require_launcher_origin_and_session(self):
+        with mock_server(web_ui.make_handler('unused-test-config.json')) as server:
+            port = server.server_port
+            origin = f'http://127.0.0.1:{port}'
+
+            def request(method, path, headers=None, body=None):
+                conn = HTTPConnection('127.0.0.1', port, timeout=3)
+                try:
+                    conn.request(method, path, body=body, headers=headers or {})
+                    response = conn.getresponse()
+                    return response.status, response.read(), response.getheaders()
+                finally:
+                    conn.close()
+
+            self.assertEqual(request('GET', '/', {'Host': f'example.test:{port}'})[0], 403)
+            status, html, response_headers = request('GET', '/')
+            self.assertEqual(status, 200)
+            token = re.search(rb'name="awx-api-token" content="([^"]+)"', html)[1].decode()
+            nonce = re.search(rb'<script nonce="([^"]+)">', html)[1].decode()
+            self.assertIn(f"'nonce-{nonce}'", dict(response_headers)['Content-Security-Policy'])
+            self.assertEqual(request('GET', '/api/overview')[0], 403)
+            headers = {'Origin': origin, 'Content-Type': 'application/json', 'X-Awx-Token': token}
+            with patch.object(web_ui.core, 'load_config', return_value={}), patch.object(web_ui, '_run_model_control', return_value={'ok': True}) as run:
+                self.assertEqual(request('POST', '/api/model/start', {'Content-Type': 'text/plain'}, '{}')[0], 403)
+                self.assertEqual(request('POST', '/api/model/start', {**headers, 'Origin': 'http://localhost:1234'}, '{}')[0], 403)
+                self.assertEqual(request('POST', '/api/model/start', {**headers, 'X-Awx-Token': 'wrong'}, '{}')[0], 403)
+                run.assert_not_called()
+                self.assertEqual(request('POST', '/api/model/start', headers, '{}')[0], 200)
+                run.assert_called_once()
+
+    def test_humaneval_is_disabled_before_inference(self):
+        self.assertNotIn('humaneval', {item['id'] for item in live_benchmark.list_suites()})
+        with self.assertRaisesRegex(ValueError, 'disabled'):
+            live_benchmark.start_run({}, {}, 'humaneval')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -5,7 +5,30 @@ $ConfigPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSP
 . (Join-Path $PSScriptRoot 'Control.ps1')
 $settings = Read-AwxSettings $ConfigPath
 $profileState = Invoke-AwxOperation $settings $ConfigPath 'state'
-if ($profileState.active.model.backend -ne 'strata') { throw 'Start and stop this backend in Ollama or LM Studio. The launcher connects to its local API.' }
+$activeBackend = $profileState.active.model.backend
+if ($activeBackend -in @('basalt', 'llamacpp')) {
+    . (Join-Path $PSScriptRoot 'Model-Lifecycle.ps1')
+    $spec = Invoke-AwxOperation $settings $ConfigPath 'backend-spec' @{validateFiles=($Action -eq 'Start')}
+    if ($AsJson) {
+        [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
+        try {
+            $message=''
+            if($Action -eq 'Start'){$message=Start-AwxManagedBackend $spec $settings $ConfigPath;Start-AwxService $settings $ConfigPath}
+            elseif($Action -eq 'Stop'){$message=Stop-AwxManagedBackend $spec}
+            $snapshot=Get-AwxManagedBackendSnapshot $spec
+            $snapshot|Add-Member -NotePropertyName message -NotePropertyValue $message
+            $snapshot|ConvertTo-Json -Compress
+        } catch { [Console]::Error.WriteLine((@{error=$_.Exception.Message}|ConvertTo-Json -Compress));exit 1 }
+        return
+    }
+    switch ($Action) {
+        'Start' { Start-AwxManagedBackend $spec $settings $ConfigPath; return }
+        'Stop' { Stop-AwxManagedBackend $spec; return }
+        'Status' { (Get-AwxManagedBackendSnapshot $spec).detail; return }
+        default { throw ('Use the main desktop launcher to manage '+$activeBackend+'.') }
+    }
+}
+if ($activeBackend -ne 'strata') { throw 'Start and stop this backend in Ollama or LM Studio. The launcher connects to its local API.' }
 if (-not ($settings.StrataRoot -and $settings.StrataPython)) { throw 'Run Setup.cmd to configure the Strata engine before starting it.' }
 $StrataRoot = $settings.StrataRoot
 $Python = $settings.StrataPython

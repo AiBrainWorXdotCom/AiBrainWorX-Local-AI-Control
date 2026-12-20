@@ -42,7 +42,7 @@ function Ui-Document($Title,$Text){
  $t=Ui-Input $d $Text 16 16 800 510;$t.Multiline=$true;$t.ReadOnly=$true;$t.ScrollBars='Vertical';$t.Font=New-Object Drawing.Font('Consolas',10);$t.Anchor='Top,Bottom,Left,Right'
  [void]$d.ShowDialog($form);$d.Dispose()
 }
-$side=Ui-Box $form 0 0 200 666;$side.Anchor='Top,Bottom,Left';$side.BackColor=[Drawing.ColorTranslator]::FromHtml('#111318');$side.AutoScroll=$true;$side.AutoScrollMinSize=New-Object Drawing.Size(176,704)
+$side=Ui-Box $form 0 0 200 666;$side.Anchor='Top,Bottom,Left';$side.BackColor=[Drawing.ColorTranslator]::FromHtml('#111318');$side.AutoScroll=$true;$side.AutoScrollMinSize=New-Object Drawing.Size(176,724)
 $logo=New-Object Windows.Forms.PictureBox;$logo.SetBounds(13,19,158,41);$logo.SizeMode='Zoom';$logo.Image=[Drawing.Image]::FromFile((Join-Path (Split-Path $PSScriptRoot -Parent) 'media/aibrainworx-wordmark-green.png'));$side.Controls.Add($logo)
 $brand=Ui-Label $side 'LOCAL AI WORKSPACE' 21 65 150 22 8;$brand.ForeColor=$palette.Muted
 $content=New-Object Windows.Forms.Panel;$content.SetBounds(200,0,840,666);$content.Anchor='Top,Bottom,Left,Right';$form.Controls.Add($content)
@@ -53,7 +53,7 @@ foreach($name in @('Overview','Chat','Models','Memory','Training','Updates','Act
 function Show-Page([string]$Name){
  foreach($key in $pages.Keys){$pages[$key].Visible=$key -eq $Name;$nav[$key].BackColor=if($key -eq $Name){$palette.Button}else{$side.BackColor}}
  $pages[$Name].BringToFront();if($Name -ne 'Chat' -and $script:videoHost){try{$script:videoHost.Player.controls.pause()}catch{}}
- if($Name -eq 'Models'){Refresh-ModelEditor}
+ if($Name -eq 'Models'){Refresh-ModelEditor;Discover-Models}
  if($Name -eq 'Training'){Refresh-Training}
  if($Name -eq 'Chat' -and $script:chatProfile -ne $script:launchState.activeId){Reset-Chat}
  if($Name -eq 'Memory'){Refresh-Memory}
@@ -70,13 +70,14 @@ $modelLed=Ui-Label $side ([char]0x25CF) 19 576 18 22 11;$modelLed.ForeColor=$pal
 $modelLedText=Ui-Label $side 'Model: checking' 39 577 135 22 9
 $harnessLed=Ui-Label $side ([char]0x25CF) 19 601 18 22 11;$harnessLed.ForeColor=$palette.Muted
 $harnessLedText=Ui-Label $side 'Harness: checking' 39 602 135 22 9
-$version=Ui-Label $side ('v'+$script:launchState.version) 20 646 150 22 8;$version.ForeColor=$palette.Muted
-$byline=Ui-Label $side 'Made by AiBrainWorX' 20 674 150 24 8;$byline.ForeColor=$palette.Muted
+$h3Led=Ui-Label $side ([char]0x25CF) 19 626 18 22 11;$h3Led.ForeColor=$palette.Muted
+$h3LedText=Ui-Label $side 'H3: checking' 39 627 135 22 9
+$version=Ui-Label $side ('v'+$script:launchState.version) 20 658 150 22 8;$version.ForeColor=$palette.Muted
+$byline=Ui-Label $side 'Made by AiBrainWorX' 20 684 150 24 8;$byline.ForeColor=$palette.Muted
 
 . (Join-Path $PSScriptRoot 'Model-Library.ps1')
 . (Join-Path $PSScriptRoot 'Skills.ps1')
 [void](Ui-Button $side 'Skills + templates' 12 464 160 {Show-WorkflowLibrary})
-[void](Ui-Button $side 'Support development' 12 504 160 {Start-Process 'https://ko-fi.com/aibrainworx'})
 
 # Overview: operational controls, no website hero or marketing sections.
 $overview=$pages.Overview
@@ -97,7 +98,9 @@ $modelProgress=New-Object Windows.Forms.ProgressBar;$modelProgress.SetBounds(0,1
 $script:modelActionJob=$null;$script:modelSnapshot=$null;$script:modelSnapshotProfile='';$script:modelSnapshotKey='';$script:modelStateRevision=0
 function Apply-ModelState($Snapshot) {
  $script:modelSnapshot=$Snapshot;$script:modelSnapshotProfile=$script:launchState.activeId;$script:modelSnapshotKey=($script:launchState.active.model|ConvertTo-Json -Compress)
- $managed=$script:launchState.active.model.backend -eq 'strata';$view=Get-AwxModelPresentation $Snapshot $managed
+ $backend=$script:launchState.active.model.backend
+ $managed=($backend -eq 'strata') -or ($backend -in @('basalt','llamacpp') -and (($null -eq $Snapshot.managed) -or [bool]$Snapshot.managed))
+ $view=Get-AwxModelPresentation $Snapshot $managed
  $connectionState.Text=$view.label;$connectionState.BackColor=[Drawing.ColorTranslator]::FromHtml($view.background);$connectionState.ForeColor=[Drawing.ColorTranslator]::FromHtml($view.foreground)
  $modelLedText.Text='Model: '+$view.state;$modelLed.ForeColor=switch($view.state){'running'{[Drawing.ColorTranslator]::FromHtml('#91E7AB')};{$_ -in @('error','conflict','unavailable')}{[Drawing.ColorTranslator]::FromHtml('#FF9F9F')};{$_ -in @('starting','stopping','checking')}{[Drawing.ColorTranslator]::FromHtml('#FFD386')};default{$palette.Muted}};$tips.SetToolTip($modelLedText,$view.detail)
  $modelEndpoint.Text=$view.detail;$tips.SetToolTip($modelEndpoint,$script:launchState.active.model.baseUrl);$tips.SetToolTip($connectionState,$view.detail)
@@ -115,29 +118,58 @@ function Begin-ModelAction([string]$Action) {
   $script:modelActionJob=Start-AwxModelOperation $Action -ConfigPath $ConfigPath;$script:modelActionProfile=$script:launchState.activeId
   $state=if($Action -eq 'Start'){'starting'}else{'stopping'}
   $detail=if($Action -eq 'Start'){'Starting model. Loading can take several minutes.'}else{'Stopping the model and verifying its engine processes have exited...'}
-  Apply-ModelState ([pscustomobject]@{state=$state;canStart=$false;canStop=$false;detail=$detail});$feedback.Text=$detail
- }catch{Apply-ModelState ([pscustomobject]@{state='error';canStart=$true;canStop=$false;detail=$_.Exception.Message});$feedback.Text=$_.Exception.Message}
+  Apply-ModelState ([pscustomobject]@{state=$state;canStart=$false;canStop=$false;managed=$true;detail=$detail});$feedback.Text=$detail
+ }catch{Apply-ModelState ([pscustomobject]@{state='error';canStart=$true;canStop=$false;managed=$true;detail=$_.Exception.Message});$feedback.Text=$_.Exception.Message}
 }
 $clientBox=Ui-Box $overview 32 325 766 149
 [void](Ui-Label $clientBox 'CODING CLIENT' 20 14 160 22 8 $true)
-$workspacePicker=Ui-Combo $clientBox @('DeepSeek Harness','Codex CLI (optional)') 20 43 302
-$workspacePicker.SelectedIndex=if($Workspace -eq 'Codex'){1}else{0}
-$clientStatus=Ui-Label $clientBox 'Checking client status...' 20 87 720 42 9;$clientStatus.ForeColor=$palette.Muted
-$workspaceStart=Ui-Button $clientBox 'Start' 354 40 100 {try{$feedback.Text=Start-Harness}catch{$feedback.Text=$_.Exception.Message};Refresh-Overview}
-$workspaceStop=Ui-Button $clientBox 'Stop' 466 40 100 {try{$feedback.Text=Stop-Harness}catch{$feedback.Text=$_.Exception.Message};Refresh-Overview}
-$workspaceOpen=Ui-Button $clientBox 'Open chat' 578 40 168 {try{$feedback.Text=if($workspacePicker.SelectedIndex -eq 1){Open-Codex}else{Open-Harness}}catch{$feedback.Text=$_.Exception.Message}}
+$workspacePicker=Ui-Combo $clientBox @('OpenCode Desktop','DeepSeek Harness','Codex CLI (optional)') 20 43 302
+$workspacePicker.SelectedIndex=if($Workspace -eq 'Harness'){1}elseif($Workspace -eq 'Codex'){2}else{0}
+$clientStatus=Ui-Label $clientBox 'Checking client status...' 20 87 720 46 9;$clientStatus.ForeColor=$palette.Muted
+$workspaceStart=Ui-Button $clientBox 'Sync config' 354 40 100 {try{$feedback.Text=if($workspacePicker.SelectedIndex -eq 0){Sync-OpenCode}else{Start-Harness}}catch{$feedback.Text=$_.Exception.Message};Refresh-Overview}
+$workspaceStop=Ui-Button $clientBox 'Check MCP' 466 40 100 {try{$feedback.Text=if($workspacePicker.SelectedIndex -eq 0){Get-OpenCodeStatus}else{Stop-Harness}}catch{$feedback.Text=$_.Exception.Message};Refresh-Overview}
+$workspaceOpen=Ui-Button $clientBox 'Open OpenCode' 578 40 168 {try{$feedback.Text=if($workspacePicker.SelectedIndex -eq 0){Open-OpenCode}elseif($workspacePicker.SelectedIndex -eq 2){Open-Codex}else{Open-Harness}}catch{$feedback.Text=$_.Exception.Message}}
 $workspaceOpen.BackColor=[Drawing.ColorTranslator]::FromHtml('#315F9F')
+$h3Box=Ui-Box $overview 32 490 766 126
+$h3Caption=Ui-Label $h3Box 'LOCAL VIDEO / GPU HANDOFF (MINIMAX H3)' 20 14 390 22 8 $true;$h3Caption.ForeColor=$palette.Muted
+$h3StateBadge=Ui-Label $h3Box 'CHECKING H3' 446 10 300 26 10 $true;$h3StateBadge.TextAlign='MiddleCenter';$h3StateBadge.BackColor=[Drawing.ColorTranslator]::FromHtml('#303642');$h3StateBadge.ForeColor=[Drawing.ColorTranslator]::FromHtml('#D1D7E0')
+$h3Detail=Ui-Label $h3Box 'Checking local ComfyUI (8191 / 8192) and dual-GPU handoff...' 20 42 726 32 9;$h3Detail.ForeColor=$palette.Muted
+$h3CheckBtn=Ui-Button $h3Box 'Check H3 / GPU' 20 82 155 {Queue-H3Status -Force}
+$h3FreeBtn=Ui-Button $h3Box 'Free H3 VRAM' 187 82 155 {try{$feedback.Text=Clear-H3Vram;Queue-H3Status -Force}catch{$feedback.Text=$_.Exception.Message}}
+$h3OpenBtn=Ui-Button $h3Box 'Open H3 / Video' 556 82 190 {try{$feedback.Text=Open-H3Output}catch{Show-Page 'Chat';$feedback.Text='Select Chat -> Open video to watch local MP4s.'}}
+$script:h3Job=$null;$script:h3Snapshot=$null
+function Apply-H3State($Info) {
+ $script:h3Snapshot=$Info
+ $label='H3 STOPPED';$bg='#343A46';$fg='#E3E8EF';$ledText='H3: stopped';$ledColor=$palette.Muted
+ if($Info.h3Busy){$label='H3 RENDERING';$bg='#59441F';$fg='#FFE0A1';$ledText='H3: rendering';$ledColor=[Drawing.ColorTranslator]::FromHtml('#FFD386')}
+ elseif($Info.h3QueueUnknown){$label='H3 QUEUE UNKNOWN';$bg='#59441F';$fg='#FFE0A1';$ledText='H3: queue unknown';$ledColor=[Drawing.ColorTranslator]::FromHtml('#FFD386')}
+ elseif($Info.conflict){$label='GPU CONFLICT';$bg='#542E32';$fg='#FFD1D6';$ledText='H3: conflict';$ledColor=[Drawing.ColorTranslator]::FromHtml('#FF9F9F')}
+ elseif($Info.h3Running){$label='H3 IDLE / READY';$bg='#163F32';$fg='#BEFFCA';$ledText='H3: idle';$ledColor=[Drawing.ColorTranslator]::FromHtml('#91E7AB')}
+ elseif($Info.basaltRunning -and $Info.basaltDualGpu){$label='GPUS HELD BY BASALT';$bg='#2B3548';$fg='#C4D8FF';$ledText='H3: wait basalt';$ledColor=[Drawing.ColorTranslator]::FromHtml('#8AB4FF')}
+ $h3StateBadge.Text=$label;$h3StateBadge.BackColor=[Drawing.ColorTranslator]::FromHtml($bg);$h3StateBadge.ForeColor=[Drawing.ColorTranslator]::FromHtml($fg)
+ $h3Detail.Text=$Info.detail;$tips.SetToolTip($h3Detail,$Info.detail);$tips.SetToolTip($h3StateBadge,$Info.detail)
+ $h3LedText.Text=$ledText;$h3Led.ForeColor=$ledColor;$tips.SetToolTip($h3LedText,$Info.detail)
+ $h3FreeBtn.Enabled=[bool]($Info.h3Running -and -not $Info.h3Busy -and -not $Info.h3QueueUnknown)
+ if($script:launchState.active.model.backend -ne 'strata' -and $Info.gpus -and @($Info.gpus).Count -gt 0){
+  $summary=(@($Info.gpus) | ForEach-Object { 'GPU{0} {1:N1}/{2:N1}G' -f $_.index,($_.usedMib/1024),($_.totalMib/1024) }) -join ' | '
+  $gpuLive.Text=$summary
+ }
+}
+function Queue-H3Status([switch]$Force) {
+ if($script:h3Job){return}
+ try{$script:h3Job=Start-AwxOperation $settings $ConfigPath 'h3-status' @{includeGpus=$true}}catch{$h3Detail.Text=$_.Exception.Message}
+}
 . (Join-Path $PSScriptRoot 'Hardware.ps1')
 $hardware=Get-LocalHardware
-$resource=Ui-Box $overview 32 490 766 105
+$resource=Ui-Box $overview 32 632 766 105
 $gpuValue=Ui-Label $resource $hardware.GPU 18 16 240 24 10 $true
 $cpuValue=Ui-Label $resource $hardware.CPU 273 16 240 24 10 $true
 $ramValue=Ui-Label $resource $hardware.RAM 524 16 225 24 10 $true
 $gpuLive=Ui-Label $resource 'VRAM: no telemetry' 18 49 240 24 9;$gpuLive.ForeColor=$palette.Muted
 $cpuLive=Ui-Label $resource 'CPU: no telemetry' 273 49 240 24 9;$cpuLive.ForeColor=$palette.Muted
 $ramLive=Ui-Label $resource 'RAM: no telemetry' 524 49 225 24 9;$ramLive.ForeColor=$palette.Muted
-$speedValue=Ui-Label $overview 'Decode: waiting for model metrics' 33 604 740 24 10;$speedValue.ForeColor=$palette.Cyan
-$prefillValue=Ui-Label $overview 'Prompt processing: no sample | First token: no sample' 33 631 740 22 9;$prefillValue.ForeColor=$palette.Muted
+$speedValue=Ui-Label $overview 'Decode: waiting for model metrics' 33 746 740 24 10;$speedValue.ForeColor=$palette.Cyan
+$prefillValue=Ui-Label $overview 'Prompt processing: no sample | First token: no sample' 33 773 740 22 9;$prefillValue.ForeColor=$palette.Muted
 
 # Quick chat uses no agent tools, keeping small and creative models usable.
 $chat=$pages.Chat
@@ -155,7 +187,7 @@ function Send-Chat {
   $text=$chatInput.Text.Trim();[void]$script:chatMessages.Add(@{role='user';content=$text})
   $chatOutput.AppendText("You`r`n"+$text+"`r`n`r`nAssistant`r`n");$chatInput.Clear();$script:chatReply='';$script:chatDone=$false
   $chatPayload=@{profileId=$script:launchState.activeId;messages=@($script:chatMessages)}
-  if($script:launchState.active.model.backend -in @('strata','compatible')){
+  if($script:launchState.active.model.backend -in @('strata','llamacpp','compatible')){
    $chatPayload.messages=@(@{role='user';content=$text});$chatPayload.sessionId=$script:chatSession;$chatPayload.requestId=[guid]::NewGuid().ToString('N')
   }
   $script:chatFinish=''
@@ -179,7 +211,7 @@ function Poll-Chat {
   $job.Line=$job.Process.StandardOutput.ReadLineAsync();$n++
  }
  if($job.Process.HasExited -and -not $job.Line){
-  if($script:chatDone){[void]$script:chatMessages.Add(@{role='assistant';content=$script:chatReply});$chatOutput.AppendText("`r`n`r`n");$feedback.Text=if($script:chatFinish -eq 'length'){'Reply paused safely. Ask it to continue when ready.'}elseif($script:launchState.active.model.backend -in @('strata','compatible')){'Reply complete. Conversation saved locally; project memory stays separate.'}else{'Reply complete. Only memories you save are persisted.'}}
+  if($script:chatDone){[void]$script:chatMessages.Add(@{role='assistant';content=$script:chatReply});$chatOutput.AppendText("`r`n`r`n");$feedback.Text=if($script:chatFinish -eq 'length'){'Reply paused safely. Ask it to continue when ready.'}elseif($script:launchState.active.model.backend -in @('strata','llamacpp','compatible')){'Reply complete. Conversation saved locally; project memory stays separate.'}else{'Reply complete. Only memories you save are persisted.'}}
   else{if($script:chatMessages.Count){$script:chatMessages.RemoveAt($script:chatMessages.Count-1)};try{$errorData=$job.Errors.Result|ConvertFrom-Json;$feedback.Text=$errorData.error}catch{$feedback.Text='Reply stopped or unavailable. Check the selected local backend.'};$chatOutput.AppendText("`r`n[Reply ended]`r`n`r`n")}
   $job.Process.Dispose();$script:chatJob=$null;$chatSend.Enabled=$true;$chatStop.Enabled=$false
  }
@@ -190,53 +222,151 @@ function Poll-Chat {
 # Model connections are saved with the project profile.
 $models=$pages.Models
 [void](Ui-Label $models 'Models' 32 24 720 34 21 $true)
-$help=Ui-Label $models 'Connect installed local models. Downloads stay in the backend app.' 33 65 750 27 10;$help.ForeColor=$palette.Muted
+$help=Ui-Label $models 'Connect or manage installed local models (Strata, Basalt 1M, llama.cpp, Ollama, LM Studio).' 33 65 760 27 10;$help.ForeColor=$palette.Muted
 [void](Ui-Label $models 'Backend' 32 113 160)
-$backendPicker=Ui-Combo $models @('Strata','Ollama','LM Studio','llama.cpp / llama-swap') 210 110 360
+$backendKeys=@('strata','basalt','llamacpp','ollama','lmstudio','compatible')
+$backendPicker=Ui-Combo $models @('Strata','Basalt (Ampere 1M)','llama.cpp (managed)','Ollama','LM Studio','Compatible API (external)') 210 110 360
 [void](Ui-Label $models 'Local API' 32 157 160)
 $modelUrl=Ui-Input $models '' 210 154 584
-[void](Ui-Label $models 'Strata configuration' 32 201 175)
+$modelConfigLabel=Ui-Label $models 'Strata configuration' 32 201 175
 $modelConfig=Ui-Input $models '' 210 198 450
-$browseModel=Ui-Button $models 'Browse' 674 194 120 { $d=New-Object Windows.Forms.OpenFileDialog;$d.Filter='Strata configuration (*.json)|*.json';if($d.ShowDialog($form) -eq 'OK'){$modelConfig.Text=$d.FileName;Discover-Models};$d.Dispose() }
-[void](Ui-Label $models 'Model identifier' 32 245 175)
-$modelPicker=Ui-Combo $models @() 210 242 450;$modelPicker.DropDownStyle='DropDown';$modelPicker.DisplayMember='label'
-$refreshModels=Ui-Button $models 'Refresh' 674 238 120 {Discover-Models}
-[void](Ui-Label $models 'Configured context' 32 292 175)
-$contextTokens=New-Object Windows.Forms.NumericUpDown;$contextTokens.SetBounds(210,289,180,28);$contextTokens.Minimum=4096;$contextTokens.Maximum=1048576;$contextTokens.Increment=1024;$contextTokens.Value=16384;$models.Controls.Add($contextTokens)
-$limitHint=Ui-Label $models 'Match the limit configured in your local model server.' 210 326 570 25 9;$limitHint.ForeColor=$palette.Muted
-[void](Ui-Label $models 'Reasoning parameter' 32 369 175)
-$reasoningPicker=Ui-Combo $models @('Server default','none','low','medium','high','xhigh') 210 366 280
-$vision=Ui-Check $models 'Model and server support image input' 210 412 540
-$modelNote=Ui-Label $models 'Use a tool-capable coding model. Set reasoning only when the backend supports it. Switching connections leaves the previous model running; stop it in its owning app to release memory.' 32 455 760 62 9;$modelNote.ForeColor=$palette.Muted
-[void](Ui-Button $models 'Save model to profile' 32 546 230 {Save-ModelSelection})
-[void](Ui-Button $models 'Browse model library' 282 546 250 {Show-ModelLibrary})
-$optionalKey=Ui-Label $models 'Optional API-key environment variable' 32 601 310 25 9;$optionalKey.ForeColor=$palette.Muted
-$apiKeyEnv=Ui-Input $models '' 370 598 424
+$browseModel=Ui-Button $models 'Browse' 674 194 120 {
+ $b=Backend-Key
+ $d=New-Object Windows.Forms.OpenFileDialog
+ $d.Filter=switch($b){'basalt'{'Basalt weights (*.basalt)|*.basalt'};'llamacpp'{'GGUF weights (*.gguf)|*.gguf'};default{'Strata configuration (*.json)|*.json'}}
+ if($d.ShowDialog($form) -eq 'OK'){
+  $modelConfig.Text=$d.FileName
+  if($b -eq 'strata'){Discover-Models}
+  elseif(-not $modelPicker.Text.Trim()){
+   $stem=[IO.Path]::GetFileNameWithoutExtension($d.FileName) -replace '-\d{5}-of-\d{5}$',''
+   $modelPicker.Text=$stem
+  }
+ }
+ $d.Dispose()
+}
+$modelExeLabel=Ui-Label $models 'Server binary (.exe)' 32 245 175
+$modelExe=Ui-Input $models '' 210 242 450
+$browseExe=Ui-Button $models 'Browse' 674 238 120 {
+ $d=New-Object Windows.Forms.OpenFileDialog;$d.Filter='Server executable (*.exe)|*.exe'
+ if($d.ShowDialog($form) -eq 'OK'){$modelExe.Text=$d.FileName};$d.Dispose()
+}
+[void](Ui-Label $models 'Model identifier' 32 289 175)
+$modelPicker=Ui-Combo $models @() 210 286 450;$modelPicker.DropDownStyle='DropDown';$modelPicker.DisplayMember='label'
+$refreshModels=Ui-Button $models 'Refresh' 674 282 120 {Discover-Models}
+[void](Ui-Label $models 'Configured context' 32 335 175)
+$contextTokens=New-Object Windows.Forms.NumericUpDown;$contextTokens.SetBounds(210,332,165,28);$contextTokens.Minimum=4096;$contextTokens.Maximum=1048576;$contextTokens.Increment=1024;$contextTokens.Value=16384;$models.Controls.Add($contextTokens)
+$kvLabel=Ui-Label $models 'KV cache' 395 335 76
+$kvPicker=Ui-Combo $models @('q4_0','int8') 476 332 130
+$gpuModeLabel=Ui-Label $models 'GPU mode' 32 377 175
+$gpuModePicker=Ui-Combo $models @('peer','single','auto') 210 374 115
+$gpuDevLabel=Ui-Label $models 'GPU #' 338 377 72
+$gpuDeviceInput=New-Object Windows.Forms.NumericUpDown;$gpuDeviceInput.SetBounds(414,374,58,28);$gpuDeviceInput.Minimum=0;$gpuDeviceInput.Maximum=15;$gpuDeviceInput.Value=0;$models.Controls.Add($gpuDeviceInput)
+$peerReserveLabel=Ui-Label $models 'Reserve MiB' 484 377 88
+$peerReserveInput=New-Object Windows.Forms.NumericUpDown;$peerReserveInput.SetBounds(574,374,74,28);$peerReserveInput.Minimum=0;$peerReserveInput.Maximum=4096;$peerReserveInput.Increment=64;$peerReserveInput.Value=128;$models.Controls.Add($peerReserveInput)
+$peerExclusiveCheck=Ui-Check $models 'Peer exclusive' 658 376 140
+$tensorSplitLabel=Ui-Label $models 'Tensor split' 484 377 88;$tensorSplitLabel.Visible=$false
+$tensorSplitInput=Ui-Input $models '' 574 374 220;$tensorSplitInput.Visible=$false
+$tips.SetToolTip($tensorSplitInput,'Comma-separated GPU ratio (e.g. 50,50 for dual 3060s). Leave blank for automatic split.')
+$tips.SetToolTip($gpuDeviceInput,'CUDA device index (0 for primary GPU, 1 for second GPU).')
+$tips.SetToolTip($peerReserveInput,'Per-GPU VRAM reserve in MiB for Basalt dual-GPU peer mode (e.g. 128 or 256).')
+[void](Ui-Label $models 'Reasoning parameter' 32 419 175)
+$reasoningLevels=@('Server default','none','low','medium','high','xhigh','max')
+$reasoningPicker=Ui-Combo $models $reasoningLevels 210 416 260
+$vision=Ui-Check $models 'Model and server support image input (Basalt: --vision dynamic)' 210 458 580
+$modelNote=Ui-Label $models 'For Basalt or llama.cpp, set both server binary and weights to enable Start/Stop on Workspace. Multi-GPU Basalt peer mode checks H3 handoff before starting.' 32 494 760 54 9;$modelNote.ForeColor=$palette.Muted
+[void](Ui-Button $models 'Save model to profile' 32 558 230 {Save-ModelSelection})
+[void](Ui-Button $models 'Browse model library' 282 558 250 {Show-ModelLibrary})
+$optionalKey=Ui-Label $models 'Optional API-key environment variable' 32 612 310 25 9;$optionalKey.ForeColor=$palette.Muted
+$apiKeyEnv=Ui-Input $models '' 370 609 424
 $tips.SetToolTip($apiKeyEnv,'Enter a variable name, not the secret. Set its value before starting the settings service.')
 $script:backendLoading=$false;$script:modelJob=$null
-function Backend-Key {return @('strata','ollama','lmstudio','compatible')[$backendPicker.SelectedIndex]}
+function Backend-Key {return $backendKeys[$backendPicker.SelectedIndex]}
+function Sync-GpuSubControls {
+ $b=Backend-Key;$isBasalt=$b -eq 'basalt';$isLlama=$b -eq 'llamacpp';$mode=$gpuModePicker.Text
+ $gpuDeviceInput.Enabled=($isBasalt -and $mode -eq 'single') -or $isLlama
+ $peerReserveInput.Enabled=$isBasalt -and $mode -eq 'peer'
+ $peerExclusiveCheck.Enabled=$isBasalt -and $mode -eq 'peer'
+ $tensorSplitInput.Enabled=$isLlama -and $mode -ne 'none'
+}
+function Update-BackendControls([string]$Backend,[string]$SelectedKv='',[string]$SelectedGpuMode='') {
+ $isStrata=$Backend -eq 'strata';$isBasalt=$Backend -eq 'basalt';$isLlama=$Backend -eq 'llamacpp'
+ $modelConfigLabel.Text=if($isBasalt){'Basalt weights (.basalt)'}elseif($isLlama){'GGUF weights (.gguf)'}else{'Strata configuration'}
+ $modelConfig.Enabled=$isStrata -or $isBasalt -or $isLlama;$browseModel.Enabled=$modelConfig.Enabled;$modelUrl.ReadOnly=$isStrata
+ $modelExe.Enabled=$isBasalt -or $isLlama;$browseExe.Enabled=$modelExe.Enabled
+ $kvPicker.Items.Clear()
+ if($isBasalt){$kvPicker.Items.AddRange([object[]]@('q4_0','int8'))}
+ elseif($isLlama){$kvPicker.Items.AddRange([object[]]@('q8_0','q4_0','f16'))}
+ else{$kvPicker.Items.Add('default')}
+ $kvIdx=if($SelectedKv){$kvPicker.Items.IndexOf($SelectedKv)}else{0}
+ $kvPicker.SelectedIndex=if($kvIdx -ge 0){$kvIdx}else{0}
+ $kvPicker.Enabled=$isBasalt -or $isLlama
+ $gpuModeLabel.Text=if($isLlama){'Split mode'}else{'GPU mode'}
+ $gpuDevLabel.Text=if($isLlama){'Main GPU'}else{'GPU #'}
+ $gpuModePicker.Items.Clear()
+ if($isBasalt){$gpuModePicker.Items.AddRange([object[]]@('peer','single','auto'))}
+ elseif($isLlama){$gpuModePicker.Items.AddRange([object[]]@('layer','row','none'))}
+ else{$gpuModePicker.Items.Add('default')}
+ $gmIdx=if($SelectedGpuMode){$gpuModePicker.Items.IndexOf($SelectedGpuMode)}else{0}
+ $gpuModePicker.SelectedIndex=if($gmIdx -ge 0){$gmIdx}else{0}
+ $gpuModePicker.Enabled=$isBasalt -or $isLlama
+ $peerReserveLabel.Visible=-not $isLlama;$peerReserveInput.Visible=-not $isLlama;$peerExclusiveCheck.Visible=-not $isLlama
+ $tensorSplitLabel.Visible=$isLlama;$tensorSplitInput.Visible=$isLlama
+ Sync-GpuSubControls
+}
+$gpuModePicker.Add_SelectedIndexChanged({if(-not $script:backendLoading){Sync-GpuSubControls}})
 function Refresh-ModelEditor {
  $script:backendLoading=$true;$m=$script:launchState.active.model
- $backendPicker.SelectedIndex=[Array]::IndexOf(@('strata','ollama','lmstudio','compatible'),$m.backend)
- $modelUrl.Text=$m.baseUrl;$modelConfig.Text=$m.configPath;$modelPicker.Items.Clear();$modelPicker.Text=$m.modelId;$contextTokens.Value=$m.contextWindow;$vision.Checked=$m.vision;$apiKeyEnv.Text=$m.apiKeyEnv
- $reasoningPicker.SelectedIndex=if($m.reasoningEffort){[Array]::IndexOf(@('Server default','none','low','medium','high','xhigh'),$m.reasoningEffort)}else{0}
- $modelConfig.Enabled=$m.backend -eq 'strata';$browseModel.Enabled=$modelConfig.Enabled;$modelUrl.ReadOnly=$modelConfig.Enabled
+ $idx=[Array]::IndexOf($backendKeys,$m.backend);$backendPicker.SelectedIndex=if($idx -ge 0){$idx}else{0}
+ $modelUrl.Text=$m.baseUrl
+ $modelConfig.Text=if($m.backend -in @('basalt','llamacpp')){[string]$m.modelPath}else{[string]$m.configPath}
+ $modelExe.Text=if($m.executablePath){[string]$m.executablePath}else{''}
+ $modelPicker.Items.Clear();$modelPicker.Text=$m.modelId;$contextTokens.Value=$m.contextWindow;$vision.Checked=[bool]$m.vision;$apiKeyEnv.Text=$m.apiKeyEnv
+ $rIdx=if($m.reasoningEffort){[Array]::IndexOf($reasoningLevels,$m.reasoningEffort)}else{0};$reasoningPicker.SelectedIndex=if($rIdx -ge 0){$rIdx}else{0}
+ $peerExclusiveCheck.Checked=if($null -ne $m.peerExclusive){[bool]$m.peerExclusive}else{$true}
+ $peerReserveInput.Value=if($null -ne $m.peerReserveMib){[int]$m.peerReserveMib}else{128}
+ $gpuDeviceInput.Value=if($m.backend -eq 'llamacpp' -and $null -ne $m.mainGpu){[int]$m.mainGpu}elseif($m.backend -eq 'basalt' -and $null -ne $m.gpuDevice){[int]$m.gpuDevice}else{0}
+ $tensorSplitInput.Text=if($m.tensorSplit){[string]$m.tensorSplit}else{''}
+ $selectedGpuMode=if($m.backend -eq 'llamacpp'){[string]$m.splitMode}else{[string]$m.gpuMode}
+ Update-BackendControls $m.backend ([string]$m.kvMode) $selectedGpuMode
  $script:backendLoading=$false
 }
-$backendPicker.Add_SelectedIndexChanged({if($script:backendLoading){return};$b=Backend-Key;$modelUrl.Text=@{strata='http://127.0.0.1:8081/v1';ollama='http://127.0.0.1:11434/v1';lmstudio='http://127.0.0.1:1234/v1';compatible='http://127.0.0.1:8080/v1'}[$b];$modelConfig.Enabled=$b -eq 'strata';$browseModel.Enabled=$modelConfig.Enabled;$modelUrl.ReadOnly=$modelConfig.Enabled;$modelPicker.Items.Clear();$modelPicker.Text='';$reasoningPicker.SelectedIndex=0;$vision.Checked=$false})
-$modelPicker.Add_SelectionChangeCommitted({$m=$modelPicker.SelectedItem;if($m){$contextTokens.Value=$m.contextWindow;if($m.configPath){$modelConfig.Text=$m.configPath};$reasoningPicker.SelectedIndex=if($m.reasoningEffort){[Array]::IndexOf(@('Server default','none','low','medium','high','xhigh'),$m.reasoningEffort)}else{0}}})
+$backendPicker.Add_SelectedIndexChanged({
+ if($script:backendLoading){return}
+ $b=Backend-Key
+ $modelUrl.Text=@{strata='http://127.0.0.1:8081/v1';basalt='http://127.0.0.1:8083/v1';llamacpp='http://127.0.0.1:8080/v1';ollama='http://127.0.0.1:11434/v1';lmstudio='http://127.0.0.1:1234/v1';compatible='http://127.0.0.1:8080/v1'}[$b]
+ $contextTokens.Value=if($b -eq 'basalt'){1048576}elseif($b -eq 'llamacpp'){65536}else{16384}
+ $modelConfig.Text=''
+ $modelExe.Text=if($b -eq 'basalt' -and $settings.BasaltExecutable){[string]$settings.BasaltExecutable}elseif($b -eq 'llamacpp' -and $settings.LlamaServerExecutable){[string]$settings.LlamaServerExecutable}else{''}
+ $modelPicker.Items.Clear();$modelPicker.Text='';$reasoningPicker.SelectedIndex=0;$vision.Checked=$false
+ $peerExclusiveCheck.Checked=$true;$peerReserveInput.Value=128;$gpuDeviceInput.Value=0;$tensorSplitInput.Text=''
+ Update-BackendControls $b
+ Discover-Models
+})
+$modelPicker.Add_SelectionChangeCommitted({$m=$modelPicker.SelectedItem;if($m){$contextTokens.Value=$m.contextWindow;if($m.configPath){$modelConfig.Text=$m.configPath};if($m.modelPath){$modelConfig.Text=$m.modelPath};if($m.executablePath){$modelExe.Text=$m.executablePath};if($null -ne $m.vision){$vision.Checked=[bool]$m.vision};$rIdx=if($m.reasoningEffort){[Array]::IndexOf($reasoningLevels,$m.reasoningEffort)}else{0};$reasoningPicker.SelectedIndex=if($rIdx -ge 0){$rIdx}else{0}}})
 function Discover-Models {
- if($script:modelJob){return}
- try{$script:modelJob=Start-AwxOperation $settings $ConfigPath 'models' @{backend=(Backend-Key);baseUrl=$modelUrl.Text;configPath=$modelConfig.Text;apiKeyEnv=$apiKeyEnv.Text};$script:scanBackend=Backend-Key;$refreshModels.Enabled=$false;$modelNote.Text='Reading the local model inventory...'}catch{$modelNote.Text=$_.Exception.Message}
+ if($script:modelJob){
+  try{if(-not $script:modelJob.Process.HasExited){$script:modelJob.Process.Kill()};$script:modelJob.Process.Dispose()}catch{}
+  $script:modelJob=$null
+ }
+ try{$b=Backend-Key;$script:modelJob=Start-AwxOperation $settings $ConfigPath 'models' @{backend=$b;baseUrl=$modelUrl.Text;configPath=$(if($b -eq 'strata'){$modelConfig.Text}else{''});modelPath=$(if($b -in @('basalt','llamacpp')){$modelConfig.Text}else{''});executablePath=$modelExe.Text;apiKeyEnv=$apiKeyEnv.Text};$script:scanBackend=$b;$refreshModels.Enabled=$false;$modelNote.ForeColor=$palette.Muted;$modelNote.Text='Scanning local models...'}catch{$modelNote.ForeColor=[Drawing.ColorTranslator]::FromHtml('#FF9F9F');$modelNote.Text=$_.Exception.Message;$refreshModels.Enabled=$true}
 }
 function Save-ModelSelection {
  try{
   if($script:chatJob){throw 'Stop the active reply before changing its model.'}
   $script:launchState=Invoke-AwxOperation $settings $ConfigPath 'state';$p=$script:launchState.active | ConvertTo-Json -Depth 12 | ConvertFrom-Json
-  $p.model=[pscustomobject]@{backend=(Backend-Key);baseUrl=$modelUrl.Text;modelId=$modelPicker.Text.Trim();configPath=$modelConfig.Text;contextWindow=[int]$contextTokens.Value;vision=$vision.Checked;apiKeyEnv=$apiKeyEnv.Text.Trim();reasoningEffort=$(if($reasoningPicker.SelectedIndex -eq 0){''}else{$reasoningPicker.Text})}
+  $b=Backend-Key
+  $chosenId=if($modelPicker.SelectedItem -and $modelPicker.SelectedItem.modelId){[string]$modelPicker.SelectedItem.modelId}else{$modelPicker.Text.Trim()}
+  $modelObj=[ordered]@{backend=$b;baseUrl=$modelUrl.Text;modelId=$chosenId;configPath=$(if($b -eq 'strata'){$modelConfig.Text.Trim()}else{''});contextWindow=[int]$contextTokens.Value;vision=$vision.Checked;apiKeyEnv=$apiKeyEnv.Text.Trim();reasoningEffort=$(if($reasoningPicker.SelectedIndex -eq 0){''}else{$reasoningPicker.Text})}
+  if($b -eq 'basalt'){
+   $modelObj.executablePath=$modelExe.Text.Trim();$modelObj.modelPath=$modelConfig.Text.Trim();$modelObj.kvMode=$kvPicker.Text;$modelObj.gpuMode=$gpuModePicker.Text;$modelObj.gpuDevice=[int]$gpuDeviceInput.Value;$modelObj.peerExclusive=$peerExclusiveCheck.Checked;$modelObj.peerReserveMib=[int]$peerReserveInput.Value;$modelObj.maxRunning=1;$modelObj.releaseVramCommit=$true
+  }elseif($b -eq 'llamacpp'){
+   $modelObj.executablePath=$modelExe.Text.Trim();$modelObj.modelPath=$modelConfig.Text.Trim();$modelObj.kvMode=$kvPicker.Text;$modelObj.gpuLayers=99;$modelObj.splitMode=$gpuModePicker.Text;$modelObj.mainGpu=[int]$gpuDeviceInput.Value;$modelObj.tensorSplit=$tensorSplitInput.Text.Trim();$modelObj.batchSize=512;$modelObj.ubatchSize=512
+  }
+  $p.model=[pscustomobject]$modelObj
   $script:launchState=Invoke-AwxOperation $settings $ConfigPath 'save' @{profile=$p;saveAsNew=$false;revision=$script:launchState.revision}
-  $feedback.Text='Model saved. Reopen coding clients to use it. No model was stopped or downloaded.';Refresh-Overview;Queue-Status
- }catch{$modelNote.Text=$_.Exception.Message}
+  $msg='Saved '+$chosenId+' ('+$b+') to profile. Switch to Overview to Start/Stop or Sync OpenCode.'
+  $feedback.Text=$msg;$modelNote.ForeColor=[Drawing.ColorTranslator]::FromHtml('#91E7AB');$modelNote.Text=$msg;Refresh-Overview;Queue-Status;Queue-H3Status
+ }catch{$modelNote.ForeColor=[Drawing.ColorTranslator]::FromHtml('#FF9F9F');$modelNote.Text=$_.Exception.Message;$feedback.Text=$_.Exception.Message}
 }
 
 # AiBrainWorX Memory: shared by model profiles pointing at the same project.
@@ -353,20 +483,35 @@ function Refresh-Overview {
  $m=$script:launchState.active.model;$modelName.Text=$m.modelId;$modelCaption.Text='MODEL / '+$m.backend.ToUpper()
  $activityModelKey=$script:launchState.activeId+'|'+($m|ConvertTo-Json -Compress);if($script:activityModelKey -ne $activityModelKey){$script:activityModelKey=$activityModelKey;$script:cachedModelMetrics=$null;Reset-Activity;if($pages.Activity.Visible){Queue-Activity -Force}}
  if($script:modelSnapshotProfile -eq $script:launchState.activeId -and $script:modelSnapshotKey -eq ($m|ConvertTo-Json -Compress) -and $script:modelSnapshot){Apply-ModelState $script:modelSnapshot}else{Apply-ModelState ([pscustomobject]@{state='checking';canStart=$false;canStop=$false;detail='Checking the selected local model...'})}
- $terminal=$workspacePicker.SelectedIndex -eq 1;$workspaceStart.Enabled=-not $terminal;$workspaceStop.Enabled=-not $terminal;$workspaceOpen.Text=if($terminal){'Open CLI'}else{'Open chat'}
- $clientStatus.Text=if($terminal){'Uses the selected local model. Close its terminal to end the client.'}else{Get-HarnessStatus}
- if(-not $terminal){$script:cachedHarnessStatus=$clientStatus.Text};$harnessText=if($script:cachedHarnessStatus){$script:cachedHarnessStatus}else{'Not checked. Select DeepSeek Harness to refresh client health.'};$harnessState=if($harnessText -like 'Running*'){'running'}elseif($harnessText -like 'Starting*'){'starting'}elseif($harnessText -like 'Stopped*'){'stopped'}elseif($harnessText -like 'Not checked*'){'not checked'}else{'needs review'};$harnessLedText.Text='Harness: '+$harnessState;$harnessLed.ForeColor=switch($harnessState){'running'{[Drawing.ColorTranslator]::FromHtml('#91E7AB')};'starting'{[Drawing.ColorTranslator]::FromHtml('#FFD386')};{$_ -in @('stopped','not checked')}{$palette.Muted};default{[Drawing.ColorTranslator]::FromHtml('#FF9F9F')}};$tips.SetToolTip($harnessLedText,($(if($terminal){'Last checked in DeepSeek Harness mode. '})+$harnessText))
- if($m.backend -ne 'strata'){$speedValue.Text='Decode: no telemetry from this connector';$prefillValue.Text='Prompt / first-token metrics unavailable from this connector';$gpuLive.Text='VRAM: no telemetry';$cpuLive.Text='CPU: no telemetry';$ramLive.Text='RAM: no telemetry'}
+ $clientMode=$workspacePicker.SelectedIndex
+ if($clientMode -eq 0){
+  $workspaceStart.Enabled=$true;$workspaceStop.Enabled=$true;$workspaceStart.Text='Sync config';$workspaceStop.Text='Check MCP';$workspaceOpen.Text='Open OpenCode'
+  $clientStatus.Text=Get-OpenCodeStatus
+ }elseif($clientMode -eq 2){
+  $workspaceStart.Enabled=$false;$workspaceStop.Enabled=$false;$workspaceStart.Text='Start';$workspaceStop.Text='Stop';$workspaceOpen.Text='Open CLI'
+  $clientStatus.Text='Uses the selected local model. Close its terminal to end the client.'
+ }else{
+  $workspaceStart.Enabled=$true;$workspaceStop.Enabled=$true;$workspaceStart.Text='Start';$workspaceStop.Text='Stop';$workspaceOpen.Text='Open chat'
+  $clientStatus.Text=Get-HarnessStatus
+ }
+ if($clientMode -eq 1){$script:cachedHarnessStatus=$clientStatus.Text};$harnessText=if($script:cachedHarnessStatus){$script:cachedHarnessStatus}else{'Not checked. Select DeepSeek Harness to refresh client health.'};$harnessState=if($harnessText -like 'Running*'){'running'}elseif($harnessText -like 'Starting*'){'starting'}elseif($harnessText -like 'Stopped*'){'stopped'}elseif($harnessText -like 'Not checked*'){'not checked'}else{'needs review'};$harnessLedText.Text='Harness: '+$harnessState;$harnessLed.ForeColor=switch($harnessState){'running'{[Drawing.ColorTranslator]::FromHtml('#91E7AB')};'starting'{[Drawing.ColorTranslator]::FromHtml('#FFD386')};{$_ -in @('stopped','not checked')}{$palette.Muted};default{[Drawing.ColorTranslator]::FromHtml('#FF9F9F')}};$tips.SetToolTip($harnessLedText,($(if($clientMode -ne 1){'Last checked in DeepSeek Harness mode. '})+$harnessText))
+ if($m.backend -ne 'strata'){
+  $speedValue.Text=if($m.backend -eq 'basalt'){'Basalt 1M API active — view live stats on port '+([uri]$m.baseUrl).Port}else{'Decode: no telemetry from this connector'}
+  $prefillValue.Text=if($m.backend -eq 'basalt'){'Dual-GPU peer mode coordinates with MiniMax H3 handoff above'}else{'Prompt / first-token metrics unavailable from this connector'}
+  if(-not ($script:h3Snapshot -and $script:h3Snapshot.gpus -and @($script:h3Snapshot.gpus).Count -gt 0)){$gpuLive.Text='VRAM: no telemetry'}
+  $cpuLive.Text='CPU: no telemetry';$ramLive.Text='RAM: no telemetry'
+ }
 }
 $workspacePicker.Add_SelectedIndexChanged({Refresh-Overview})
 $script:statusJob=$null;$script:metricsTask=$null;$script:metricsClient=New-Object Net.Http.HttpClient;$script:metricsClient.Timeout=[TimeSpan]::FromSeconds(2)
-function Queue-Status {if(-not $script:statusJob -and -not $script:modelActionJob){$script:statusJob=if($script:launchState.active.model.backend -eq 'strata'){Start-AwxModelOperation 'Status' -ConfigPath $ConfigPath}else{Start-AwxOperation $settings $ConfigPath 'model-status'};$script:statusProfile=$script:launchState.activeId;$script:statusModel=$script:launchState.active.model.modelId;$script:statusRevision=$script:modelStateRevision;$script:statusModelConfig=($script:launchState.active.model|ConvertTo-Json -Compress)}}
+function Queue-Status {if(-not $script:statusJob -and -not $script:modelActionJob){$script:statusJob=if($script:launchState.active.model.backend -in @('strata','basalt','llamacpp')){Start-AwxModelOperation 'Status' -ConfigPath $ConfigPath}else{Start-AwxOperation $settings $ConfigPath 'model-status'};$script:statusProfile=$script:launchState.activeId;$script:statusModel=$script:launchState.active.model.modelId;$script:statusRevision=$script:modelStateRevision;$script:statusModelConfig=($script:launchState.active.model|ConvertTo-Json -Compress)}}
 function Poll-DesktopJobs {
  Poll-Chat
  Poll-Training
  Poll-Activity
  Poll-UpdateProgress
- if($script:modelJob -and $script:modelJob.Process.HasExited){try{$r=Complete-AwxOperation $script:modelJob;if($script:scanBackend -eq (Backend-Key)){$modelPicker.Items.Clear();foreach($m in @($r.models)){[void]$modelPicker.Items.Add($m)};$modelNote.Text=$r.note;if($modelPicker.Items.Count){$modelPicker.SelectedIndex=0;$m=$modelPicker.SelectedItem;$contextTokens.Value=$m.contextWindow;if($m.configPath){$modelConfig.Text=$m.configPath};$reasoningPicker.SelectedIndex=if($m.reasoningEffort){[Array]::IndexOf(@('Server default','none','low','medium','high','xhigh'),$m.reasoningEffort)}else{0}}}}catch{$modelNote.Text=$_.Exception.Message}finally{$script:modelJob=$null;$refreshModels.Enabled=$true}}
+ if($script:h3Job -and $script:h3Job.Process.HasExited){try{$r=Complete-AwxOperation $script:h3Job;Apply-H3State $r}catch{$h3Detail.Text=$_.Exception.Message}finally{$script:h3Job=$null}}
+ if($script:modelJob -and $script:modelJob.Process.HasExited){try{$r=Complete-AwxOperation $script:modelJob;if($script:scanBackend -eq (Backend-Key)){$prevId=$modelPicker.Text.Trim();$modelPicker.Items.Clear();foreach($m in @($r.models)){[void]$modelPicker.Items.Add($m)};$modelNote.Text=$r.note;if($modelPicker.Items.Count){$pickIdx=0;if($prevId){for($i=0;$i -lt $modelPicker.Items.Count;$i++){if($modelPicker.Items[$i].modelId -eq $prevId -or $modelPicker.Items[$i].label -eq $prevId){$pickIdx=$i;break}}};$modelPicker.SelectedIndex=$pickIdx;$m=$modelPicker.SelectedItem;$contextTokens.Value=$m.contextWindow;if($m.configPath){$modelConfig.Text=$m.configPath};if($m.modelPath){$modelConfig.Text=$m.modelPath};if($m.executablePath){$modelExe.Text=$m.executablePath};if($null -ne $m.vision){$vision.Checked=[bool]$m.vision};$rIdx=if($m.reasoningEffort){[Array]::IndexOf($reasoningLevels,$m.reasoningEffort)}else{0};$reasoningPicker.SelectedIndex=if($rIdx -ge 0){$rIdx}else{0}}}}catch{$modelNote.Text=$_.Exception.Message}finally{$script:modelJob=$null;$refreshModels.Enabled=$true}}
  if($script:updateJob -and $script:updateJob.Process.HasExited){try{Poll-UpdateProgress;$r=Complete-AwxOperation $script:updateJob;Show-UpdateResults $r;$updateProgress.Value=100}catch{$updateProgress.Value=[Math]::Min(99,$updateProgress.Value);$updateStatus.Text='CHECK INCOMPLETE';$updateDescription.Text=$_.Exception.Message;$updateDetail.Text='The check did not finish. Completed jobs remain visible in the progress bar.'}finally{$script:updateJob=$null;$updateButton.Enabled=$true;Remove-AwxUpdateProgress}}
  if($script:modelActionJob -and $script:modelActionJob.Process.HasExited){
   try{$r=Complete-AwxOperation $script:modelActionJob;if($script:modelActionProfile -eq $script:launchState.activeId){Apply-ModelState $r;$feedback.Text=if($r.message){$r.message}else{$r.detail}}}
@@ -384,7 +529,7 @@ function Poll-DesktopJobs {
  }}catch{$script:cachedModelMetrics=$null;if($script:launchState.active.model.backend -eq 'strata'){$speedValue.Text='Speed: model telemetry unavailable'}}finally{$script:metricsTask=$null}}
 }
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=150;$script:pollTicks=0
-$timer.Add_Tick({Poll-DesktopJobs;if($script:pollTicks%20 -eq 0 -and $pages.Training.Visible -and $script:trainingIdentity -and -not $script:trainingTask){Queue-Training 'training-status'};$script:pollTicks++;if($script:pollTicks%20 -eq 0){Queue-Status;if($script:launchState.active.model.backend -eq 'strata' -and -not $script:metricsTask){$script:metricsTask=$script:metricsClient.GetStringAsync('http://127.0.0.1:8081/metrics')};Refresh-Overview}})
+$timer.Add_Tick({Poll-DesktopJobs;if($script:pollTicks%20 -eq 0 -and $pages.Training.Visible -and $script:trainingIdentity -and -not $script:trainingTask){Queue-Training 'training-status'};$script:pollTicks++;if($script:pollTicks%20 -eq 0){Queue-Status;if($pages.Overview.Visible){Queue-H3Status};if($script:launchState.active.model.backend -eq 'strata' -and -not $script:metricsTask){$script:metricsTask=$script:metricsClient.GetStringAsync('http://127.0.0.1:8081/metrics')};Refresh-Overview}})
 # Stretch the existing native controls into the larger workspace. Small screens retain
 # readable text and scroll to the remaining controls instead of compressing them.
 function Set-AwxResponsiveAnchors($Container){
@@ -403,8 +548,8 @@ Refresh-ProfilePicker;Refresh-Overview;Show-Page 'Overview'
 $form.Add_Shown({
  [void][AwxDesktopWindow]::ShowWindow($form.Handle,5)
  $dark=1;try{[void][AwxDesktopWindow]::DwmSetWindowAttribute($form.Handle,20,[ref]$dark,4)}catch{}
- Queue-Status;$script:metricsTask=$script:metricsClient.GetStringAsync('http://127.0.0.1:8081/metrics');$timer.Start()
- if(($CaptureImage -or $CaptureFrames) -and $CapturePage -ne 'Overview'){Show-Page $CapturePage;if($CapturePage -eq 'Models'){$modelConfig.Text='C:\AI\Strata\strata-example.json'};if($CapturePage -eq 'Training'){$trainPython.Text='C:\AI\TrainingEnv\Scripts\python.exe';$trainModel.Text='C:\AI\Models\TinyText';$trainDataset.Text='C:\AI\Datasets\train.jsonl';$trainOutput.Text='C:\AI\Training'}}
+ Queue-Status;Queue-H3Status;$script:metricsTask=$script:metricsClient.GetStringAsync('http://127.0.0.1:8081/metrics');$timer.Start()
+ if(($CaptureImage -or $CaptureFrames) -and $CapturePage -ne 'Overview'){Show-Page $CapturePage;if($CapturePage -eq 'Models'){$modelConfig.Text=if($script:launchState.active.model.backend -eq 'basalt'){'C:\AI\Basalt\qwen4-example.basalt'}elseif($script:launchState.active.model.backend -eq 'llamacpp'){'C:\AI\Models\qwen4-example.gguf'}else{'C:\AI\Strata\strata-example.json'}};if($CapturePage -eq 'Training'){$trainPython.Text='C:\AI\TrainingEnv\Scripts\python.exe';$trainModel.Text='C:\AI\Models\TinyText';$trainDataset.Text='C:\AI\Datasets\train.jsonl';$trainOutput.Text='C:\AI\Training'}}
  # This explicit capture option is the same one-shot demand as Refresh processes.
  if($CaptureProcessSnapshot){$activityGpu.Checked=$false;Queue-Activity -InspectProcesses}
  if($CaptureSettingsImage){[void](Show-AwxSettings $form $settings $ConfigPath $script:launchState $CaptureSettingsImage);$form.Close();return}
@@ -416,5 +561,5 @@ $form.Add_Shown({
   });$script:captureTimer.Start()
  }
 })
-$form.Add_FormClosed({$timer.Stop();$timer.Dispose();foreach($job in @($script:modelJob,$script:updateJob,$script:statusJob,$script:chatJob,$script:trainingTask,$script:activityJob)){if($job){if(-not $job.Process.HasExited){$job.Process.Kill()};$job.Process.Dispose()}};Remove-AwxUpdateProgress;$script:metricsClient.CancelPendingRequests();$script:metricsClient.Dispose();if($script:videoHost){try{$script:videoHost.Player.controls.stop();$script:videoHost.Dispose()}catch{}};$tips.Dispose();$logo.Image.Dispose();$form.Icon.Dispose()})
+$form.Add_FormClosed({$timer.Stop();$timer.Dispose();foreach($job in @($script:modelJob,$script:updateJob,$script:statusJob,$script:h3Job,$script:chatJob,$script:trainingTask,$script:activityJob)){if($job){if(-not $job.Process.HasExited){$job.Process.Kill()};$job.Process.Dispose()}};Remove-AwxUpdateProgress;$script:metricsClient.CancelPendingRequests();$script:metricsClient.Dispose();if($script:videoHost){try{$script:videoHost.Player.controls.stop();$script:videoHost.Dispose()}catch{}};$tips.Dispose();$logo.Image.Dispose();$form.Icon.Dispose()})
 [void]$form.ShowDialog();$form.Dispose()

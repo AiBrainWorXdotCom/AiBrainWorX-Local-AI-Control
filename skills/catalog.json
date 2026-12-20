@@ -18,6 +18,15 @@
     "id": "awx-blender-inspection"
   },
   {
+    "name": "awx-local-video-h3",
+    "kind": "Bundled original",
+    "license": "MIT",
+    "path": "awx-local-video-h3/SKILL.md",
+    "url": "",
+    "review": "Original AiBrainWorX workflow for local MiniMax H3 / Wan 2.2 / LTX-2.5 video and dual-GPU VRAM handoff. Does not install runtimes or weights.",
+    "id": "awx-local-video-h3"
+  },
+  {
     "name": "awx-model-dataset-review",
     "kind": "Bundled original",
     "license": "MIT",
