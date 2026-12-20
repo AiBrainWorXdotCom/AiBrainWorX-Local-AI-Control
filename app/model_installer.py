@@ -10,6 +10,7 @@ All downloads and clones are explicitly user-triggered from the loopback Web UI:
 """
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -39,6 +40,9 @@ _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict] = {}
 _JOB_CONTROLS: dict[str, dict] = {}
 _MAX_JOBS = 50
+PARALLEL_MIN_BYTES = 64 * 1024 * 1024
+PARALLEL_CHUNK_BYTES = 16 * 1024 * 1024
+PARALLEL_WORKERS = 8
 
 
 # ---------------------------------------------------------------------------
@@ -634,6 +638,161 @@ def _safe_rel_filename(filename: str) -> Path:
     return Path(*parts)
 
 
+def _download_parallel_ranges(
+    *,
+    url: str,
+    part_path: Path,
+    meta_path: Path,
+    expected_size: int,
+    job: dict,
+    ctrl: dict,
+    workers: int = PARALLEL_WORKERS,
+    chunk_bytes: int = PARALLEL_CHUNK_BYTES,
+) -> bool:
+    """Download expected_size bytes using parallel HTTP Range streams; returns False if server rejects 206."""
+    # Quick 1-byte Range capability probe before allocating workers
+    probe_req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Range': 'bytes=0-0'})
+    try:
+        with urllib.request.urlopen(probe_req, timeout=20) as probe_resp:
+            if getattr(probe_resp, 'status', 200) != 206:
+                return False
+            probe_resp.read(1)
+    except Exception:
+        return False
+
+    completed_ranges: list[list[int]] = []
+    if meta_path.is_file():
+        try:
+            saved = json.loads(meta_path.read_text(encoding='utf-8'))
+            if saved.get('expected_size') == expected_size and isinstance(saved.get('done'), list):
+                completed_ranges = saved['done']
+        except Exception:
+            completed_ranges = []
+
+    if not completed_ranges and part_path.is_file():
+        seq_size = part_path.stat().st_size
+        if 0 < seq_size <= expected_size:
+            completed_ranges = [[0, seq_size - 1]]
+
+    done_set: set[tuple[int, int]] = set()
+    covered_prefix = 0
+    for s, e in sorted(completed_ranges):
+        if s == 0 and e + 1 > covered_prefix:
+            covered_prefix = e + 1
+        else:
+            done_set.add((int(s), int(e)))
+
+    pending: list[tuple[int, int]] = []
+    pos = covered_prefix
+    while pos < expected_size:
+        end = min(expected_size - 1, pos + chunk_bytes - 1)
+        if (pos, end) not in done_set:
+            pending.append((pos, end))
+        pos = end + 1
+
+    already_bytes = covered_prefix + sum(e - s + 1 for s, e in done_set)
+    # Pre-size .part without truncating already-written bytes
+    if not part_path.is_file():
+        with part_path.open('wb') as f:
+            f.seek(expected_size - 1)
+            f.write(b'\x00')
+    elif part_path.stat().st_size < expected_size:
+        with part_path.open('r+b') as f:
+            f.seek(expected_size - 1)
+            f.write(b'\x00')
+
+    use_workers = max(2, min(int(workers), len(pending) or 1))
+    with _JOBS_LOCK:
+        job['totalBytes'] = expected_size
+        job['downloadedBytes'] = already_bytes
+        job['pct'] = round(min(100.0, 100.0 * already_bytes / expected_size), 1)
+        job['streams'] = use_workers
+        job['detail'] = f'Parallel download ({use_workers}x streams)...'
+
+    io_lock = threading.Lock()
+    state_lock = threading.Lock()
+    done_bytes = already_bytes
+    session_bytes = 0
+    t0 = time.monotonic()
+    last_ui = t0
+
+    def save_meta_locked():
+        all_done = ([[0, covered_prefix - 1]] if covered_prefix > 0 else []) + [[s, e] for s, e in sorted(done_set)]
+        tmp = meta_path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps({'expected_size': expected_size, 'done': all_done}), encoding='utf-8')
+        os.replace(str(tmp), str(meta_path))
+
+    fh = part_path.open('r+b')
+    try:
+        def fetch_chunk(rng: tuple[int, int]):
+            nonlocal done_bytes, session_bytes, last_ui
+            s, e = rng
+            want = e - s + 1
+            last_err = None
+            for attempt in range(4):
+                if ctrl['cancel'].is_set():
+                    return
+                try:
+                    req = urllib.request.Request(
+                        url,
+                        headers={'User-Agent': USER_AGENT, 'Range': f'bytes={s}-{e}'},
+                    )
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        if getattr(resp, 'status', 200) != 206:
+                            raise RuntimeError(f'Expected HTTP 206, got {resp.status}')
+                        buf = bytearray()
+                        while len(buf) < want:
+                            if ctrl['cancel'].is_set():
+                                return
+                            piece = resp.read(min(1024 * 1024, want - len(buf)))
+                            if not piece:
+                                break
+                            buf.extend(piece)
+                    if len(buf) != want:
+                        raise RuntimeError(f'Short read on bytes {s}-{e}: got {len(buf)} / {want}')
+                    with io_lock:
+                        fh.seek(s)
+                        fh.write(buf)
+                    with state_lock:
+                        done_set.add((s, e))
+                        done_bytes += want
+                        session_bytes += want
+                        save_meta_locked()
+                        now_m = time.monotonic()
+                        if (now_m - last_ui) >= 0.35 or done_bytes >= expected_size:
+                            elapsed = max(0.05, now_m - t0)
+                            bps = session_bytes / elapsed
+                            mbps = bps / (1024 * 1024)
+                            eta = int((expected_size - done_bytes) / bps) if (expected_size > done_bytes and bps > 1024) else 0
+                            with _JOBS_LOCK:
+                                job['downloadedBytes'] = done_bytes
+                                job['pct'] = round(min(100.0, 100.0 * done_bytes / expected_size), 1)
+                                job['mbps'] = round(mbps, 2)
+                                job['etaSec'] = eta
+                                job['detail'] = (
+                                    f'{done_bytes / (1024 ** 3):.2f} / {expected_size / (1024 ** 3):.2f} GB '
+                                    f'@ {mbps:.1f} MB/s ({use_workers}x streams)'
+                                )
+                            last_ui = now_m
+                    return
+                except Exception as exc:
+                    last_err = exc
+                    if ctrl['cancel'].is_set():
+                        return
+                    time.sleep(min(6.0, 1.2 * (attempt + 1)))
+            raise RuntimeError(f'Chunk {s}-{e} failed: {last_err}')
+
+        if pending:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=use_workers) as ex:
+                futs = [ex.submit(fetch_chunk, rng) for rng in pending]
+                for fut in concurrent.futures.as_completed(futs):
+                    fut.result()
+        fh.flush()
+    finally:
+        fh.close()
+    return True
+
+
 def start_hf_download(
     *,
     repo: str,
@@ -643,8 +802,11 @@ def start_hf_download(
     expected_size: int = 0,
     expected_sha256: str = '',
     on_complete=None,
+    parallel_workers: int = PARALLEL_WORKERS,
+    parallel_chunk_bytes: int = PARALLEL_CHUNK_BYTES,
+    parallel_min_bytes: int = PARALLEL_MIN_BYTES,
 ) -> dict:
-    """Start a resumable, SHA-256-verified Hugging Face file download in the background."""
+    """Start a resumable, parallel HTTP Range, SHA-256-verified Hugging Face file download."""
     parsed = parse_hf_input(repo)
     clean_repo = parsed['repo']
     rel_file = _safe_rel_filename(filename)
@@ -664,6 +826,7 @@ def start_hf_download(
         raise ValueError('Invalid target file path.')
     final_path.parent.mkdir(parents=True, exist_ok=True)
     part_path = final_path.with_name(final_path.name + '.part')
+    meta_path = final_path.with_name(final_path.name + '.ranges.json')
 
     exp_size = int(expected_size or 0)
     exp_sha = str(expected_sha256 or '').strip().lower()
@@ -749,71 +912,91 @@ def start_hf_download(
                 _finish_download_job(job, on_complete)
                 return
 
-            existing = part_path.stat().st_size if part_path.is_file() else 0
-            if exp_size > 0 and existing > exp_size:
-                part_path.unlink(missing_ok=True)
-                existing = 0
-
-            headers = {'User-Agent': USER_AGENT}
-            if existing > 0:
-                headers['Range'] = f'bytes={existing}-'
-
             with _JOBS_LOCK:
                 job['phase'] = 'downloading'
                 job['detail'] = f'Connecting to Hugging Face ({clean_repo})...'
 
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                status = getattr(resp, 'status', 200)
-                clen = int(resp.headers.get('Content-Length') or '0')
-                if status == 206:
-                    mode = 'ab'
-                    total = existing + clen if clen > 0 else exp_size
-                    done = existing
-                else:
-                    mode = 'wb'
-                    total = clen if clen > 0 else exp_size
-                    done = 0
+            used_parallel = False
+            if exp_size >= max(1, int(parallel_min_bytes)) and int(parallel_workers) > 1:
+                used_parallel = _download_parallel_ranges(
+                    url=url,
+                    part_path=part_path,
+                    meta_path=meta_path,
+                    expected_size=exp_size,
+                    job=job,
+                    ctrl=ctrl,
+                    workers=int(parallel_workers),
+                    chunk_bytes=int(parallel_chunk_bytes),
+                )
+                if ctrl['cancel'].is_set():
+                    _mark_cancelled(job)
+                    if ctrl.get('deletePartial'):
+                        part_path.unlink(missing_ok=True)
+                        meta_path.unlink(missing_ok=True)
+                    return
 
-                with _JOBS_LOCK:
-                    job['totalBytes'] = total
-                    job['downloadedBytes'] = done
-                    job['pct'] = round(100.0 * done / total, 1) if total > 0 else 0.0
-                    job['detail'] = 'Resuming download...' if status == 206 and existing > 0 else 'Downloading...'
+            if not used_parallel:
+                existing = part_path.stat().st_size if part_path.is_file() else 0
+                if exp_size > 0 and existing > exp_size:
+                    part_path.unlink(missing_ok=True)
+                    existing = 0
 
-                t0 = time.monotonic()
-                session_bytes = 0
-                last_update = t0
-                chunk_size = 1024 * 1024
+                headers = {'User-Agent': USER_AGENT}
+                if existing > 0:
+                    headers['Range'] = f'bytes={existing}-'
 
-                with open(part_path, mode) as fh:
-                    while True:
-                        if ctrl['cancel'].is_set():
-                            _mark_cancelled(job)
-                            if ctrl.get('deletePartial'):
-                                part_path.unlink(missing_ok=True)
-                            return
-                        chunk = resp.read(chunk_size)
-                        if not chunk:
-                            break
-                        fh.write(chunk)
-                        done += len(chunk)
-                        session_bytes += len(chunk)
-                        now_m = time.monotonic()
-                        if (now_m - last_update) >= 0.35 or (total > 0 and done >= total):
-                            elapsed = max(0.05, now_m - t0)
-                            bps = session_bytes / elapsed
-                            mbps = bps / (1024 * 1024)
-                            eta = int((total - done) / bps) if (total > done and bps > 1024) else 0
-                            with _JOBS_LOCK:
-                                job['downloadedBytes'] = done
-                                if total > 0:
-                                    job['totalBytes'] = total
-                                    job['pct'] = round(min(100.0, 100.0 * done / total), 1)
-                                job['mbps'] = round(mbps, 2)
-                                job['etaSec'] = eta
-                                job['detail'] = f'{done / (1024 ** 3):.2f} / {total / (1024 ** 3):.2f} GB @ {mbps:.1f} MB/s' if total > 0 else f'{done / (1024 ** 2):.1f} MB @ {mbps:.1f} MB/s'
-                            last_update = now_m
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    status = getattr(resp, 'status', 200)
+                    clen = int(resp.headers.get('Content-Length') or '0')
+                    if status == 206:
+                        mode = 'ab'
+                        total = existing + clen if clen > 0 else exp_size
+                        done = existing
+                    else:
+                        mode = 'wb'
+                        total = clen if clen > 0 else exp_size
+                        done = 0
+
+                    with _JOBS_LOCK:
+                        job['totalBytes'] = total
+                        job['downloadedBytes'] = done
+                        job['pct'] = round(100.0 * done / total, 1) if total > 0 else 0.0
+                        job['detail'] = 'Resuming download...' if status == 206 and existing > 0 else 'Downloading...'
+
+                    t0 = time.monotonic()
+                    session_bytes = 0
+                    last_update = t0
+                    chunk_size = 1024 * 1024
+
+                    with open(part_path, mode) as fh:
+                        while True:
+                            if ctrl['cancel'].is_set():
+                                _mark_cancelled(job)
+                                if ctrl.get('deletePartial'):
+                                    part_path.unlink(missing_ok=True)
+                                return
+                            chunk = resp.read(chunk_size)
+                            if not chunk:
+                                break
+                            fh.write(chunk)
+                            done += len(chunk)
+                            session_bytes += len(chunk)
+                            now_m = time.monotonic()
+                            if (now_m - last_update) >= 0.35 or (total > 0 and done >= total):
+                                elapsed = max(0.05, now_m - t0)
+                                bps = session_bytes / elapsed
+                                mbps = bps / (1024 * 1024)
+                                eta = int((total - done) / bps) if (total > done and bps > 1024) else 0
+                                with _JOBS_LOCK:
+                                    job['downloadedBytes'] = done
+                                    if total > 0:
+                                        job['totalBytes'] = total
+                                        job['pct'] = round(min(100.0, 100.0 * done / total), 1)
+                                    job['mbps'] = round(mbps, 2)
+                                    job['etaSec'] = eta
+                                    job['detail'] = f'{done / (1024 ** 3):.2f} / {total / (1024 ** 3):.2f} GB @ {mbps:.1f} MB/s' if total > 0 else f'{done / (1024 ** 2):.1f} MB @ {mbps:.1f} MB/s'
+                                last_update = now_m
 
             actual_size = part_path.stat().st_size
             if exp_size > 0 and actual_size != exp_size:
@@ -838,6 +1021,7 @@ def start_hf_download(
                     job['verified'] = bool(exp_size > 0 and actual_size == exp_size)
 
             os.replace(str(part_path), str(final_path))
+            meta_path.unlink(missing_ok=True)
             _finish_download_job(job, on_complete)
         except Exception as exc:
             with _JOBS_LOCK:

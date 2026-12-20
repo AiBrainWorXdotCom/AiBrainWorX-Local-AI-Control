@@ -157,6 +157,81 @@ class TestModelInstaller(unittest.TestCase):
         self.assertIn('hardware', payload)
         self.assertTrue(all('fit' in m for m in payload['models']))
 
+    def test_parallel_range_download_resumes_and_verifies_sha256(self):
+        payload = bytes((i % 251) for i in range(128 * 1024))
+        good_sha = hashlib.sha256(payload).hexdigest()
+        range_hits = []
+
+        class RangeHF(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def do_GET(self):
+                rng = self.headers.get('Range', '')
+                if rng.startswith('bytes='):
+                    s_str, e_str = rng.split('=', 1)[1].split('-', 1)
+                    s = int(s_str)
+                    e = int(e_str) if e_str else len(payload) - 1
+                    chunk = payload[s:e + 1]
+                    range_hits.append((s, e))
+                    self.send_response(206)
+                    self.send_header('Content-Range', f'bytes {s}-{e}/{len(payload)}')
+                    self.send_header('Content-Length', str(len(chunk)))
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                else:
+                    self.send_response(200)
+                    self.send_header('Content-Length', str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), RangeHF)
+        srv.daemon_threads = True
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                # Pre-seed first 32 KiB sequentially in .part to verify zero-loss resume
+                dest_sub = Path(td) / 'parallel-model-GGUF'
+                dest_sub.mkdir(parents=True, exist_ok=True)
+                (dest_sub / 'fast-Q5_K_M.gguf.part').write_bytes(payload[:32768])
+
+                real_urlopen = mi.urllib.request.urlopen
+
+                def redirect_urlopen(req, timeout=45):
+                    local_req = mi.urllib.request.Request(f'http://127.0.0.1:{srv.server_port}/file', headers=dict(req.header_items()))
+                    return real_urlopen(local_req, timeout=timeout)
+
+                with patch.object(mi.urllib.request, 'urlopen', side_effect=redirect_urlopen):
+                    job = mi.start_hf_download(
+                        repo='owner/parallel-model-GGUF',
+                        filename='fast-Q5_K_M.gguf',
+                        dest_dir=td,
+                        expected_size=len(payload),
+                        expected_sha256=good_sha,
+                        parallel_workers=4,
+                        parallel_chunk_bytes=16384,
+                        parallel_min_bytes=1024,
+                    )
+                    for _ in range(100):
+                        cur = next(j for j in mi.list_jobs() if j['id'] == job['id'])
+                        if cur['phase'] in ('completed', 'error'):
+                            break
+                        time.sleep(0.05)
+                    self.assertEqual(cur['phase'], 'completed', cur.get('error'))
+                    self.assertTrue(cur['verified'])
+                    self.assertEqual(cur.get('streams'), 4)
+                    final_p = Path(cur['finalPath'])
+                    self.assertEqual(final_p.read_bytes(), payload)
+                    self.assertFalse(final_p.with_name(final_p.name + '.ranges.json').exists())
+                    # Ensure bytes 0..32767 were NOT re-downloaded (only probe 0-0 + remaining 6 chunks >= 32768)
+                    non_probe = [r for r in range_hits if r != (0, 0)]
+                    self.assertTrue(all(s >= 32768 for s, _ in non_probe))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(3)
+
     def test_quick_local_models_scans_gguf_and_basalt(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
