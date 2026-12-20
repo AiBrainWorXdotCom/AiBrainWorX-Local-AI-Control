@@ -55,10 +55,7 @@ desktop launcher.
 
 ## 4. Read telemetry and run benchmarks
 
-**Telemetry Ops** shows per-GPU memory and utilization, CPU and RAM pressure,
-and storage information. The Basalt and OpenCode panels show request or session
-data when their services are available. An offline panel can still be useful
-for confirming which service needs to start.
+**Telemetry Ops** automatically detects single- and multi-GPU hardware across **NVIDIA, AMD, and Intel** on Windows (`nvidia-smi`, `amd-smi`, native 64-bit DXGI) and Linux (`nvidia-smi`, `amd-smi`, `rocm-smi`, kernel `/sys/class/drm` + `hwmon`), alongside CPU, RAM, and storage telemetry. The Basalt and OpenCode panels show request or session data when their services are available. An offline panel can still be useful for confirming which service needs to start.
 
 **Benchmark** supports speed and latency, reasoning and arithmetic, multiple
 choice, instruction following, and long-context retrieval. Start a model before

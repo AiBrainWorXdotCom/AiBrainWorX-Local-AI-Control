@@ -420,7 +420,7 @@ const PANELS = {
   benchmark:       { title: 'Live Benchmark Arena',      group: 'Benchmark & Testing', desc: 'Live GSM8K, MMLU-Pro, MATH, IFEval, Needle & Speed bench + Leaderboard', grow: true },
   basalt_engine:   { title: 'Basalt 1M Engine Monitor',  group: 'Monitor & Telemetry', desc: 'Live tok/s, KV cache, MTP accept %, VRAM/Peer expert hits' },
   opencode_tele:   { title: 'OpenCode Remote Telemetry', group: 'Monitor & Telemetry', desc: 'Live tok/s, latency, tokens, cost & tool success for remote & local OpenCode models' },
-  gpu_matrix:      { title: 'Dual-GPU Thermal Matrix',   group: 'Monitor & Telemetry', desc: 'Per-GPU VRAM, power W, temp °C, clock MHz & sparklines' },
+  gpu_matrix:      { title: 'GPU Thermal Matrix',        group: 'Monitor & Telemetry', desc: 'Auto-detected NVIDIA, AMD & Intel GPU VRAM, thermals, watts & sparklines' },
   basalt_requests: { title: 'Basalt API Request Monitor',group: 'Monitor & Telemetry', desc: 'Live prompt, reasoning, tool-call & response inspector' },
   basalt_logs:     { title: 'Engine Live Log Stream',    group: 'Monitor & Telemetry', desc: 'Real-time Basalt / backend engine logs' },
   sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
@@ -1198,19 +1198,22 @@ async function syncAgents() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-// 3. DUAL-GPU THERMAL & VRAM MATRIX
+// 3. UNIVERSAL GPU THERMAL & VRAM MATRIX
 function renderGpuMatrixPanel() {
   const body = $('wbody-gpu_matrix');
   if (!body) return;
   const gpus = (S.telemetry && S.telemetry.gpus) || (S.overview && S.overview.telemetry && S.overview.telemetry.gpus) || [];
   if (!gpus.length) {
-    body.innerHTML = '<div class="muted mono">No NVIDIA GPU telemetry detected via nvidia-smi.</div>';
+    body.innerHTML = '<div class="muted mono">No GPU telemetry detected (checked NVIDIA, AMD, and Intel).</div>';
     return;
   }
-  const totalVram = (gpus.reduce((a,g) => a + (g.totalMib || 0), 0) / 1024).toFixed(0);
+  const totalVram = (gpus.reduce((a,g) => a + (g.totalMib || 0), 0) / 1024).toFixed(gpus.some(g => (g.totalMib || 0) < 1024) ? 1 : 0);
   const usedVram = (gpus.reduce((a,g) => a + (g.usedMib || 0), 0) / 1024).toFixed(1);
   if ($('wsub-gpu_matrix')) $('wsub-gpu_matrix').textContent = `${usedVram}/${totalVram} GB`;
   if ($('wled-gpu_matrix')) $('wled-gpu_matrix').className = 'led ' + (gpus.some(g => g.vramPct > 85) ? 'amber' : 'green');
+
+  const sparkSeries = [{ data: S.hist.gpu0Util, color: '#00f59b' }];
+  if (gpus.length > 1) sparkSeries.push({ data: S.hist.gpu1Util, color: '#22d3ee' });
 
   body.innerHTML = `<div class="kpi-grid">` + gpus.map(g => `
     <div class="kpi">
@@ -1219,16 +1222,16 @@ function renderGpuMatrixPanel() {
         <span class="mono" style="font-size:15px;font-weight:700;color:${g.tempC > 78 ? 'var(--amber)' : 'var(--emerald)'};">${g.tempC != null ? g.tempC + '°C' : '--'} · ${g.powerW != null ? g.powerW.toFixed(0) + 'W' : '--'}</span>
       </div>
       <div class="gauge-track"><div class="gauge-fill ${g.vramPct > 88 ? 'warn' : ''}" style="width:${g.vramPct}%"></div></div>
-      <div class="mono" style="font-size:13.5px;font-weight:700;color:var(--text);">${(g.usedMib/1024).toFixed(1)}<span class="muted" style="font-weight:500;font-size:11.5px;"> / ${(g.totalMib/1024).toFixed(0)} GB (${g.vramPct}%)</span></div>
-      <div class="mono muted" style="font-size:11px;margin-top:2px;">CORE ${g.utilPct}% · MEM ${g.memUtilPct ?? 0}% · ${g.clockMhz ? Math.round(g.clockMhz) + 'MHz' : ''}</div>
+      <div class="mono" style="font-size:13.5px;font-weight:700;color:var(--text);">${(g.usedMib/1024).toFixed(1)}<span class="muted" style="font-weight:500;font-size:11.5px;"> / ${(g.totalMib/1024).toFixed(g.totalMib < 1024 ? 1 : 0)} GB (${g.vramPct}%)</span></div>
+      <div class="mono muted" style="font-size:11px;margin-top:2px;">CORE ${g.utilPct}% · MEM ${g.memUtilPct ?? 0}%${g.clockMhz ? ' · ' + Math.round(g.clockMhz) + 'MHz' : (g.vendor ? ' · ' + esc(g.vendor) : '')}</div>
     </div>
   `).join('') + `</div>
     <div class="spark-box">
       <div class="spark-head">
         <span>GPU COMPUTE UTIL % (60s)</span>
-        <span><span style="color:var(--emerald)">■ GPU0</span> &nbsp;<span style="color:var(--cyan)">■ GPU1</span></span>
+        <span><span style="color:var(--emerald)">■ GPU0</span>${gpus.length > 1 ? ' &nbsp;<span style="color:var(--cyan)">■ GPU1</span>' : ''}</span>
       </div>
-      ${sparkSvg([{ data: S.hist.gpu0Util, color: '#00f59b' }, { data: S.hist.gpu1Util, color: '#22d3ee' }], 100)}
+      ${sparkSvg(sparkSeries, 100)}
     </div>
   `;
 }

@@ -9,9 +9,9 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 ![AiBrainWorX Tactical AI Workstation Web UI — Vibe Code with embedded OpenCode Studio, Dual-GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](media/aibrainworx-webui-vibe-code.png)
 
 > **New — Fullscreen Dockable Sci-Fi Web UI Workstation (Windows & Linux):**
-> - **Windows:** Run `app/Launcher.ps1 -Action WebUI` (or `python app/web_ui.py --config config.local.json --port 8085`).
+> - **Windows:** Run `Launch.cmd` (or `app/Launcher.ps1 -Action WebUI`).
 > - **Linux:** Run `chmod +x setup.sh launch.sh && ./setup.sh && ./launch.sh` ([Full Linux Guide](docs/linux.md)).
-> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, NVIDIA/ROCm GPU telemetry, the **130-model Library** with company logos, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
+> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows & Linux, the **130-model Library** with company logos, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
 
 Download, extract and run from your chosen folder. No fixed launcher installation path or registry registration is required. Python, Node, model servers and weights are separate dependencies. Run **Setup.cmd on each PC**; this is not a standalone executable or a bundle of models.
 
@@ -60,7 +60,7 @@ Our **Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF, IQ1_M** also contributes local codi
 
 ## Installation & Quick Start (Windows & Linux)
 
-The launcher is a **portable source package** — no registry registration, no fixed install path, no Node build step, and no bundled model weights. It automatically detects your **single GPU or multi-GPU hardware** (NVIDIA CUDA on Windows/Linux, plus AMD ROCm on Linux).
+The launcher is a **portable source package** — no registry registration, no fixed install path, no Node build step, and no bundled model weights. It automatically detects your **single GPU or multi-GPU hardware** across **NVIDIA, AMD, and Intel** on both **Windows** (`nvidia-smi`, `amd-smi`, native 64-bit `dxgi.dll`) and **Linux** (`nvidia-smi`, `amd-smi`, `rocm-smi`, kernel `/sys/class/drm` + `hwmon`).
 
 ### Option A — Windows 10 / 11 (64-bit, No Git Required)
 
@@ -88,7 +88,7 @@ git clone https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control.git
 cd AiBrainWorX-Local-AI-Control
 chmod +x setup.sh launch.sh
 
-# 3. Check Python, NVIDIA/ROCm GPUs & local engines (read-only)
+# 3. Check Python, NVIDIA/AMD/Intel GPUs & local engines (read-only)
 ./setup.sh --check-prerequisites
 
 # 4. Run interactive setup (writes private config.local.json; no sudo required)
@@ -108,7 +108,7 @@ chmod +x setup.sh launch.sh
 ssh -L 8085:127.0.0.1:8085 user@your-linux-rig
 ```
 
-Full Linux instructions, AMD ROCm notes, and CLI commands (`./launch.sh --action status|start|stop|diagnose`): [Linux Setup Guide](docs/linux.md).
+Full Linux instructions, NVIDIA/AMD/Intel GPU detection notes, and CLI commands (`./launch.sh --action status|start|stop|diagnose`): [Linux Setup Guide](docs/linux.md).
 
 ### First Steps Inside the Workstation
 

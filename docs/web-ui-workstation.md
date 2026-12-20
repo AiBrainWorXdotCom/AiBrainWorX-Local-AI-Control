@@ -30,10 +30,10 @@ Every panel is a dockable window that can be dragged, reordered, resized, collap
 
 | Preset | Focus | Default Docked Panels |
 | --- | --- | --- |
-| **Vibe Code** | Daily local & cloud coding | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `OpenCode Studio` (embedded), `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
-| **Benchmark** | Screen-recording model evaluations | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Live Benchmark Arena`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
-| **Telemetry Ops** | Mission-control monitoring wall | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Host CPU / RAM / Storage`, `Basalt 1M Engine Monitor`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Engine Live Log Stream`, `MiniMax H3 GPU Handoff` |
-| **Model Lab** | Switching backends & exploring models | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config` (with `Local Model Folders` bar & native browse), `Direct Local Chat`, `Model Library (130)` |
+| **Vibe Code** | Daily local & cloud coding | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `OpenCode Studio` (embedded), `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
+| **Benchmark** | Screen-recording model evaluations | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Live Benchmark Arena`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
+| **Telemetry Ops** | Mission-control monitoring wall | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Host CPU / RAM / Storage`, `Basalt 1M Engine Monitor`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Engine Live Log Stream`, `MiniMax H3 GPU Handoff` |
+| **Model Lab** | Switching backends & exploring models | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config` (with `Local Model Folders` bar & native browse), `Direct Local Chat`, `Model Library (130)` |
 | **Settings** | Folders, profiles, updates & tools | `Local Model Folders & Paths` (`ModelRoots` + engine/H3 paths), `Skills & Templates (13)`, `Profiles, Prompts & Bridges`, `Update Center` (read-only), `Memory, Diagnostics, Plugins & Training` |
 | **Focus** | Distraction-free coding | `Model & OpenCode Control`, `Basalt 1M Engine Monitor`, `OpenCode Studio` |
 
@@ -56,8 +56,9 @@ Click **`+ Add Panel`** in the top HUD to dock any of the 13 panels directly int
   - **KV Context Usage** with quantization label (`q4_0` / `int8`), total requests, output tokens, **Trim RAM** (`/v1/trim`), and **Native UI** (`/api-monitor` embed toggle).
 - **Basalt API Request Monitor (`/api/monitor`):**
   - Live list of completed/active requests with HTTP status, route, decode `tok/s`, prompt/completion tokens, and wall-clock time. Click any row to expand usage, timings, first-token latency, reasoning, and output. Includes **Refresh** and **Clear**.
-- **Dual-GPU Thermal Matrix (`nvidia-smi`):**
-  - Side-by-side per-GPU telemetry with **VRAM used/total & %**, **Core %**, **Mem %**, **temperature (°C)**, **power draw (W)**, **graphics clock (MHz)**, and a rolling 60-second dual sparkline.
+- **GPU Thermal Matrix (Universal NVIDIA, AMD & Intel Auto-Detection):**
+  - Automatically detects single-GPU and multi-GPU hardware on **Windows** (`nvidia-smi` → `amd-smi` → native 64-bit `dxgi.dll` `IDXGIAdapter3` VRAM detection) and **Linux** (`nvidia-smi` → `amd-smi` → `rocm-smi` → native kernel `/sys/class/drm` + `hwmon` for AMD `amdgpu` and Intel `i915`/`xe`).
+  - Displays per-GPU **VRAM used/total & %**, **Core %**, **Mem %**, **temperature (°C)**, **power draw (W)**, **graphics clock (MHz)** (when exposed by the driver/CLI), and a rolling 60-second utilization sparkline.
 - **OpenCode Remote Telemetry (`/api/opencode/telemetry`):**
   - Reads OpenCode's local session API and `opencode-cli stats --json` every 4 seconds to monitor **both remote/cloud and local models** you select inside OpenCode — showing `REMOTE CLOUD` vs `LOCAL` badges, last effective `tok/s`, turn latency, tool reliability %, input/output/reasoning/cached tokens, cost, and today's per-model breakdown.
 - **Host CPU / RAM / Storage:**

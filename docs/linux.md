@@ -11,9 +11,10 @@ The **AiBrainWorX Model Launcher** runs natively on **64-bit Linux** (Ubuntu, De
 
 - **Python 3.10+** with `sqlite3` and `venv` (standard on modern distros)
 - Optional GUI folder picker: **`zenity`** (GNOME/GTK) or **`kdialog`** (KDE) — headless SSH sessions work cleanly without either (just paste paths directly)
-- Optional GPU telemetry:
-  - **NVIDIA:** `nvidia-smi` (included with NVIDIA Linux drivers)
-  - **AMD ROCm:** `rocm-smi` (auto-detected automatically if `nvidia-smi` is absent)
+- Automatic GPU detection & telemetry (zero extra packages needed):
+  - **NVIDIA:** `nvidia-smi` (full VRAM, core/mem %, °C, W, clocks, fan)
+  - **AMD Radeon / Instinct:** `amd-smi` or `rocm-smi` (if ROCm is installed), plus automatic fallback to native Linux kernel `/sys/class/drm/card*/device/` + `hwmon` (`amdgpu` VRAM, utilization %, °C, W)
+  - **Intel Arc / iGPU:** automatic fallback to native Linux kernel `/sys/class/drm/card*/device/` + `hwmon` (`i915`/`xe` VRAM & °C)
 - Separate local model runtime(s) of your choice: **Basalt**, **`llama.cpp` (`llama-server`)**, **Ollama**, **LM Studio**, **Strata**, or any OpenAI-compatible local server.
 
 Quick dependency examples:

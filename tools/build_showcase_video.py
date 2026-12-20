@@ -85,12 +85,12 @@ SCENES = [
         'title': 'Auto-GPU & Engine Telemetry',
         'text': (
             'On the left, real-time telemetry automatically detects every GPU in your system — '
-            'single card or multi-GPU across NVIDIA CUDA and Linux AMD ROCm — '
+            'single card or multi-GPU across NVIDIA, AMD, and Intel on Windows and Linux — '
             'alongside live Basalt 1M stats: decode speed, prompt prefill, draft acceptance, '
             'expert hits, and quantized KV cache capacity up to one million tokens.'
         ),
         'captions': [
-            'Auto-detects every GPU — NVIDIA CUDA & Linux AMD ROCm, 1 GPU or multi-GPU.',
+            'Auto-detects every GPU — NVIDIA, AMD & Intel on Windows & Linux (1 or multi-GPU).',
             'Our test bench: 93.1 tok/s decode, 140.9 tok/s prefill, 63.7% MTP accept.',
             'Tracks VRAM, thermals, watts, clocks, expert hits, and KV cache live.',
         ],
@@ -594,7 +594,7 @@ def draw_dual_os_badge(frame: np.ndarray, x: int, y: int, w: int, h: int, reveal
     draw_linux_tux_logo(frame, rx + (154 if compact else 174), cy, icon_sz + 8, max(0.0, (reveal - 0.15) / 0.85), t)
     tx = rx + (206 if compact else 232)
     draw_text(frame, 'WINDOWS & LINUX', tx, y + (18 if compact else 22), 26 if compact else 32, BGR_WHITE, alpha=e)
-    draw_text(frame, 'Setup.cmd · ./setup.sh · CUDA & ROCm', tx, y + (54 if compact else 64), 17 if compact else 19, BGR_MINT, mono=True, alpha=e)
+    draw_text(frame, 'Setup.cmd · ./setup.sh · NVIDIA / AMD / Intel', tx, y + (54 if compact else 64), 16 if compact else 18, BGR_MINT, mono=True, alpha=e)
 
 
 def draw_spinning_gpu(frame: np.ndarray, cx: int, cy: int, t: float, label: str, vram_txt: str, col: tuple[int, int, int]):
@@ -817,10 +817,10 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             bp = (p - 0.333) / 0.334
             tp = ease_out(bp / 0.25)
             draw_text(frame, 'WINDOWS & LINUX', 96, 128 + int(22 * (1 - tp)), 78, BGR_WHITE, alpha=tp)
-            draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   NVIDIA CUDA & LINUX AMD ROCm',
+            draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   NVIDIA · AMD · INTEL',
                       100, 218, 23, BGR_MINT, mono=True, alpha=tp)
             # Animated Windows 4-pane + Linux Tux dual-platform card at top right!
-            draw_dual_os_badge(frame, W - 640, 118, 544, 118, min(1.0, bp / 0.35), gt, compact=False)
+            draw_dual_os_badge(frame, W - 700, 118, 608, 118, min(1.0, bp / 0.35), gt, compact=False)
             previews = [
                 ('VIBE CODE  ·  DARK WORKSPACE', assets['vibe'], BGR_MINT),
                 ('TELEMETRY OPS  ·  LIVE GPUs', assets['ops'], BGR_CYAN),
@@ -854,7 +854,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                   100, 255, 25, BGR_CYAN, mono=True, alpha=tp)
         stats = [
             ('OUR TEST BENCH MEAN', f'{103.0 * ease_out((bp - 0.06) / 0.38):.1f} tok/s', '112.1 Coding · 0.36s TTFT', BGR_MINT),
-            ('CROSS-PLATFORM', 'WIN + LINUX', '1 GPU or Multi-GPU · CUDA & ROCm', BGR_CYAN),
+            ('CROSS-PLATFORM', 'WIN + LINUX', '1 or Multi-GPU · NVIDIA, AMD, Intel', BGR_CYAN),
             ('LIVE BENCHMARKS', f'{int(6 * ease_out((bp - 0.14) / 0.30)):d} SUITES', 'GSM8K · MMLU · MATH · Speed', BGR_MINT),
             ('MODEL LIBRARY', f'{int(130 * ease_out((bp - 0.18) / 0.34)):d} MODELS', 'Verified Catalog + Org Logos', BGR_ORANGE),
         ]
@@ -1099,7 +1099,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
     # Specs rows (Qwen4-Lab clean horizontal rule style!)
     specs = [
         ('WINDOWS', 'Setup.cmd · Launch.cmd · Web UI (127.0.0.1:8085)'),
-        ('LINUX', './setup.sh · ./launch.sh · CUDA & ROCm · SSH'),
+        ('LINUX', './setup.sh · ./launch.sh · NVIDIA / AMD / Intel · SSH'),
         ('OUR TEST RIG', '2× RTX 3060 · i7-7800X · 32 GB (Auto-detects yours)'),
         ('YOUR SETUP', '1 GPU or Multi-GPU · Basalt · llama.cpp · Ollama'),
     ]

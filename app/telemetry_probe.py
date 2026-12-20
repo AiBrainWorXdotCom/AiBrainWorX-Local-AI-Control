@@ -1,8 +1,10 @@
 """Fast loopback hardware and local inference engine telemetry probe.
 
-Collects host CPU/RAM/disk metrics via stdlib/ctypes, multi-GPU metrics via
-nvidia-smi, and live Basalt / llama.cpp engine status, metrics, request monitor,
-and log tails over loopback HTTP. Never sends data off-machine.
+Collects host CPU/RAM/disk metrics via stdlib/ctypes/procfs, universal GPU
+metrics for NVIDIA (nvidia-smi), AMD (amd-smi / rocm-smi / Linux DRM / Windows
+DXGI), and Intel (Linux DRM / Windows DXGI), and live Basalt / llama.cpp engine
+status, metrics, request monitor, and log tails over loopback HTTP. Never sends
+data off-machine.
 """
 from __future__ import annotations
 
@@ -142,6 +144,56 @@ def _num(raw: str, default=None):
         return default
 
 
+_PCI_VENDORS = {
+    0x10DE: 'NVIDIA',
+    0x1002: 'AMD',
+    0x8086: 'Intel',
+}
+
+
+def _probe_amd_smi_gpus() -> list[dict]:
+    """Optional AMD GPU telemetry on Windows & Linux via amd-smi."""
+    try:
+        proc = subprocess.run(
+            ['amd-smi', 'metric', '-u', '-m', '-t', '-p', '--json'],
+            capture_output=True, text=True, timeout=2.5,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        data = json.loads(proc.stdout)
+        rows = data if isinstance(data, list) else (data.get('gpu_data') or [])
+        gpus = []
+        for idx, item in enumerate(rows):
+            if not isinstance(item, dict):
+                continue
+            mem = item.get('mem_usage') or {}
+            used_raw = mem.get('used_vram')
+            tot_raw = mem.get('total_vram')
+            used_mib = int(_num(str(used_raw.get('value') if isinstance(used_raw, dict) else used_raw), 0) or 0)
+            tot_mib = int(_num(str(tot_raw.get('value') if isinstance(tot_raw, dict) else tot_raw), 0) or 0)
+            usage = item.get('usage') or {}
+            gfx = usage.get('gfx_activity')
+            util = int(_num(str(gfx.get('value') if isinstance(gfx, dict) else gfx), 0) or 0)
+            temp_d = item.get('temperature') or {}
+            edge = temp_d.get('edge') or temp_d.get('hotspot')
+            temp = _num(str(edge.get('value') if isinstance(edge, dict) else edge))
+            pwr_d = item.get('power') or {}
+            sp = pwr_d.get('socket_power') or pwr_d.get('average_socket_power')
+            pwr = _num(str(sp.get('value') if isinstance(sp, dict) else sp))
+            name = str(item.get('market_name') or item.get('asic', {}).get('market_name') or f'AMD GPU {idx}')
+            gpus.append(dict(
+                index=int(item.get('gpu', idx)), name=name, vendor='AMD',
+                usedMib=used_mib, totalMib=tot_mib,
+                vramPct=round(100.0 * used_mib / tot_mib, 1) if tot_mib else 0.0,
+                utilPct=util, memUtilPct=0, tempC=temp, powerW=pwr,
+                powerLimitW=None, clockMhz=None, fanPct=None,
+            ))
+        return gpus
+    except Exception:
+        return []
+
+
 def _probe_rocm_gpus() -> list[dict]:
     """Optional AMD ROCm GPU telemetry on Linux via rocm-smi --json."""
     if os.name == 'nt':
@@ -168,7 +220,7 @@ def _probe_rocm_gpus() -> list[dict]:
             pwr = _num(str(info.get('Average Graphics Package Power (W)') or info.get('Current Socket Graphics Package Power (W)') or ''))
             util = int(_num(str(info.get('GPU use (%)', 0)), 0) or 0)
             gpus.append(dict(
-                index=idx, name=name, usedMib=used_mib, totalMib=tot_mib,
+                index=idx, name=name, vendor='AMD', usedMib=used_mib, totalMib=tot_mib,
                 vramPct=round(100.0 * used_mib / tot_mib, 1) if tot_mib else 0.0,
                 utilPct=util, memUtilPct=0, tempC=temp, powerW=pwr,
                 powerLimitW=None, clockMhz=None, fanPct=None,
@@ -178,8 +230,170 @@ def _probe_rocm_gpus() -> list[dict]:
         return []
 
 
+def _probe_linux_drm_gpus(drm_root: Path | None = None) -> list[dict]:
+    """Native Linux kernel DRM sysfs GPU telemetry for AMD (amdgpu) and Intel (i915/xe) GPUs."""
+    if os.name == 'nt' and drm_root is None:
+        return []
+    root = drm_root or Path('/sys/class/drm')
+    if not root.is_dir():
+        return []
+    gpus = []
+    for card in sorted(root.glob('card[0-9]*')):
+        if '-' in card.name:
+            continue
+        dev = card / 'device'
+        if not dev.is_dir():
+            continue
+        try:
+            vendor_hex = (dev / 'vendor').read_text(encoding='utf-8').strip()
+            vid = int(vendor_hex, 16)
+        except Exception:
+            continue
+        vendor = _PCI_VENDORS.get(vid)
+        if not vendor:
+            continue
+        def _read_int(p: Path) -> int | None:
+            try:
+                return int(p.read_text(encoding='utf-8').strip())
+            except Exception:
+                return None
+        tot_b = _read_int(dev / 'mem_info_vram_total') or _read_int(dev / 'lmem_total_bytes') or 0
+        used_b = _read_int(dev / 'mem_info_vram_used') or _read_int(dev / 'lmem_used_bytes') or 0
+        util = _read_int(dev / 'gpu_busy_percent') or 0
+        temp_c, power_w = None, None
+        for hw in sorted((dev / 'hwmon').glob('hwmon*')) if (dev / 'hwmon').is_dir() else []:
+            t_mc = _read_int(hw / 'temp1_input')
+            if t_mc is not None and temp_c is None:
+                temp_c = round(t_mc / 1000.0, 1)
+            p_uw = _read_int(hw / 'power1_average') or _read_int(hw / 'power1_input')
+            if p_uw is not None and power_w is None:
+                power_w = round(p_uw / 1_000_000.0, 1)
+        dev_id = ''
+        try:
+            dev_id = (dev / 'device').read_text(encoding='utf-8').strip()
+        except Exception:
+            pass
+        prod = ''
+        for cand in (dev / 'product_name', dev / 'label'):
+            if cand.is_file():
+                try:
+                    prod = cand.read_text(encoding='utf-8').strip()
+                    if prod:
+                        break
+                except Exception:
+                    pass
+        name = prod or f'{vendor} GPU ({dev_id or card.name})'
+        used_mib = int(used_b // (1024 * 1024))
+        tot_mib = int(tot_b // (1024 * 1024))
+        gpus.append(dict(
+            index=len(gpus), name=name, vendor=vendor,
+            usedMib=used_mib, totalMib=tot_mib,
+            vramPct=round(100.0 * used_mib / tot_mib, 1) if tot_mib else 0.0,
+            utilPct=int(util), memUtilPct=0, tempC=temp_c, powerW=power_w,
+            powerLimitW=None, clockMhz=None, fanPct=None,
+        ))
+    return gpus
+
+
+def _probe_windows_dxgi_gpus() -> list[dict]:
+    """Universal Windows 64-bit GPU detection (AMD Radeon, Intel Arc/iGPU, NVIDIA) via dxgi.dll."""
+    if os.name != 'nt':
+        return []
+    try:
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ('Data1', ctypes.c_uint32), ('Data2', ctypes.c_uint16),
+                ('Data3', ctypes.c_uint16), ('Data4', ctypes.c_ubyte * 8),
+            ]
+
+        class _LUID(ctypes.Structure):
+            _fields_ = [('LowPart', wintypes.DWORD), ('HighPart', wintypes.LONG)]
+
+        class _DXGI_ADAPTER_DESC1(ctypes.Structure):
+            _fields_ = [
+                ('Description', ctypes.c_wchar * 128),
+                ('VendorId', ctypes.c_uint32), ('DeviceId', ctypes.c_uint32),
+                ('SubSysId', ctypes.c_uint32), ('Revision', ctypes.c_uint32),
+                ('DedicatedVideoMemory', ctypes.c_size_t),
+                ('DedicatedSystemMemory', ctypes.c_size_t),
+                ('SharedSystemMemory', ctypes.c_size_t),
+                ('AdapterLuid', _LUID), ('Flags', ctypes.c_uint32),
+            ]
+
+        class _DXGI_VM_INFO(ctypes.Structure):
+            _fields_ = [
+                ('Budget', ctypes.c_uint64), ('CurrentUsage', ctypes.c_uint64),
+                ('AvailableForReservation', ctypes.c_uint64), ('CurrentReservation', ctypes.c_uint64),
+            ]
+
+        def _guid(s: str) -> _GUID:
+            p = s.split('-')
+            b = bytes.fromhex(p[3] + p[4])
+            return _GUID(int(p[0], 16), int(p[1], 16), int(p[2], 16), (ctypes.c_ubyte * 8)(*b))
+
+        iid_f1 = _guid('770aae78-f26f-4dba-a829-253c83d1b387')
+        iid_a3 = _guid('645967A4-1392-4310-A798-8053CE3E93FD')
+        factory = ctypes.c_void_p()
+        if ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(iid_f1), ctypes.byref(factory)) != 0 or not factory.value:
+            return []
+        fvt = ctypes.cast(ctypes.cast(factory, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        enum_adapters = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p))(fvt[12])
+        f_release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(fvt[2])
+        gpus = []
+        try:
+            idx = 0
+            while idx < 16:
+                adapter = ctypes.c_void_p()
+                if enum_adapters(factory, idx, ctypes.byref(adapter)) != 0 or not adapter.value:
+                    break
+                avt = ctypes.cast(ctypes.cast(adapter, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+                qi = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p))(avt[0])
+                a_rel = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(avt[2])
+                get_desc = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_DXGI_ADAPTER_DESC1))(avt[10])
+                try:
+                    desc = _DXGI_ADAPTER_DESC1()
+                    if get_desc(adapter, ctypes.byref(desc)) == 0 and not (desc.Flags & 2):
+                        tot_b = int(desc.DedicatedVideoMemory or desc.SharedSystemMemory)
+                        tot_mib = int(tot_b // (1024 * 1024))
+                        used_mib = 0
+                        a3 = ctypes.c_void_p()
+                        if qi(adapter, ctypes.byref(iid_a3), ctypes.byref(a3)) == 0 and a3.value:
+                            a3vt = ctypes.cast(ctypes.cast(a3, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+                            qvm = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(_DXGI_VM_INFO))(a3vt[14])
+                            a3_rel = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(a3vt[2])
+                            try:
+                                vm = _DXGI_VM_INFO()
+                                if qvm(a3, 0, 0, ctypes.byref(vm)) == 0:
+                                    # Estimate used VRAM from process usage or budget delta when dedicated memory is reported
+                                    budget_used = max(0, int(desc.DedicatedVideoMemory) - int(vm.Budget)) if desc.DedicatedVideoMemory and vm.Budget else 0
+                                    used_b = max(int(vm.CurrentUsage), budget_used)
+                                    used_mib = min(tot_mib, int(used_b // (1024 * 1024)))
+                            finally:
+                                a3_rel(a3)
+                        gpus.append(dict(
+                            index=len(gpus),
+                            name=(desc.Description or '').strip() or f'GPU {len(gpus)}',
+                            vendor=_PCI_VENDORS.get(int(desc.VendorId), 'GPU'),
+                            usedMib=used_mib,
+                            totalMib=tot_mib,
+                            vramPct=round(100.0 * used_mib / tot_mib, 1) if tot_mib else 0.0,
+                            utilPct=0, memUtilPct=0, tempC=None, powerW=None,
+                            powerLimitW=None, clockMhz=None, fanPct=None,
+                        ))
+                finally:
+                    a_rel(adapter)
+                idx += 1
+        finally:
+            f_release(factory)
+        return gpus
+    except Exception:
+        return []
+
+
 def probe_gpus_full() -> list[dict]:
-    """Detailed per-GPU telemetry via nvidia-smi (Windows/Linux), with Linux rocm-smi fallback."""
+    """Universal per-GPU telemetry: NVIDIA (nvidia-smi) -> AMD (amd-smi / rocm-smi) -> Linux DRM -> Windows DXGI."""
     fields = (
         'index,name,memory.used,memory.total,utilization.gpu,utilization.memory,'
         'temperature.gpu,power.draw,power.limit,clocks.current.graphics,fan.speed'
@@ -192,32 +406,39 @@ def probe_gpus_full() -> list[dict]:
             timeout=2.5,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
-        if proc.returncode != 0:
-            return _probe_rocm_gpus()
-        gpus = []
-        for line in proc.stdout.splitlines():
-            p = [x.strip() for x in line.split(',')]
-            if len(p) < 11:
-                continue
-            used = int(_num(p[2], 0) or 0)
-            total = int(_num(p[3], 0) or 0)
-            gpus.append(dict(
-                index=int(_num(p[0], len(gpus)) or 0),
-                name=p[1],
-                usedMib=used,
-                totalMib=total,
-                vramPct=round(100.0 * used / total, 1) if total else 0.0,
-                utilPct=int(_num(p[4], 0) or 0),
-                memUtilPct=int(_num(p[5], 0) or 0),
-                tempC=_num(p[6]),
-                powerW=_num(p[7]),
-                powerLimitW=_num(p[8]),
-                clockMhz=_num(p[9]),
-                fanPct=_num(p[10]),
-            ))
-        return gpus if gpus else _probe_rocm_gpus()
+        if proc.returncode == 0:
+            gpus = []
+            for line in proc.stdout.splitlines():
+                p = [x.strip() for x in line.split(',')]
+                if len(p) < 11:
+                    continue
+                used = int(_num(p[2], 0) or 0)
+                total = int(_num(p[3], 0) or 0)
+                gpus.append(dict(
+                    index=int(_num(p[0], len(gpus)) or 0),
+                    name=p[1],
+                    vendor='NVIDIA',
+                    usedMib=used,
+                    totalMib=total,
+                    vramPct=round(100.0 * used / total, 1) if total else 0.0,
+                    utilPct=int(_num(p[4], 0) or 0),
+                    memUtilPct=int(_num(p[5], 0) or 0),
+                    tempC=_num(p[6]),
+                    powerW=_num(p[7]),
+                    powerLimitW=_num(p[8]),
+                    clockMhz=_num(p[9]),
+                    fanPct=_num(p[10]),
+                ))
+            if gpus:
+                return gpus
     except (OSError, subprocess.SubprocessError):
-        return _probe_rocm_gpus()
+        pass
+
+    for fallback in (_probe_amd_smi_gpus, _probe_rocm_gpus, _probe_linux_drm_gpus, _probe_windows_dxgi_gpus):
+        found = fallback()
+        if found:
+            return found
+    return []
 
 
 def probe_disks(config: dict, profile: dict | None = None) -> list[dict]:

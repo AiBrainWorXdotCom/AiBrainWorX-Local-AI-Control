@@ -67,17 +67,21 @@ if [[ "$PY_CHECK" == "OLD" || "$PY_CHECK" == "FAIL" ]]; then
 fi
 echo "[OK] Python $PY_CHECK ($PYTHON_BIN)"
 
-# 2. Detect GPUs (NVIDIA CUDA or AMD ROCm)
+# 2. Detect GPUs (NVIDIA CUDA, AMD ROCm, or Linux Kernel DRM for AMD/Intel)
 if command -v nvidia-smi >/dev/null 2>&1; then
   GPU_INFO="$(nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader 2>/dev/null || true)"
   if [[ -n "$GPU_INFO" ]]; then
     echo "[OK] NVIDIA GPU(s) detected:"
     echo "$GPU_INFO" | sed 's/^/     GPU /'
   fi
+elif command -v amd-smi >/dev/null 2>&1; then
+  echo "[OK] AMD GPU(s) detected (amd-smi available)"
 elif command -v rocm-smi >/dev/null 2>&1; then
-  echo "[OK] AMD ROCm GPU detected (rocm-smi available)"
+  echo "[OK] AMD ROCm GPU(s) detected (rocm-smi available)"
+elif ls /sys/class/drm/card[0-9]*/device/vendor >/dev/null 2>&1; then
+  echo "[OK] GPU(s) detected via Linux kernel DRM (/sys/class/drm — AMD/Intel supported natively)"
 else
-  echo "[INFO] No nvidia-smi or rocm-smi found — CPU/external backends still work."
+  echo "[INFO] No GPU monitor detected — CPU and external backends still work."
 fi
 
 # 3. Detect local engines and optional tools
