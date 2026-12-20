@@ -17,6 +17,7 @@ import argparse
 import functools
 import math
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -53,13 +54,14 @@ BGR_MUTED = (184, 163, 148)
 SCENES = [
     {
         'id': '01_hook',
-        'chapter': '01 — 08',
+        'chapter': '01 — 09',
         'title': 'Tactical Local AI Workstation',
         'text': (
             'Most local AI setups are a mess of terminal windows and guesswork. '
             'So we rebuilt the AI Brain Works Model Launcher around a fullscreen, dockable sci-fi Web UI — '
             'now the default on both Windows and Linux. '
-            'It automatically detects NVIDIA, AMD, and Intel GPUs, single card or multi-GPU. '
+            'It automatically detects NVIDIA, AMD, and Intel GPUs, single card or multi-GPU, '
+            'and lets you find, verify, download, and launch models straight from the cockpit. '
             'The stats shown in this video are from our own dual RTX 3060 test bench, so grab it free and run your own tests.'
         ),
         'captions': [
@@ -70,23 +72,24 @@ SCENES = [
     },
     {
         'id': '02_vibecode',
-        'chapter': '02 — 08',
-        'title': 'Quick Start & Embedded Workspace',
+        'chapter': '02 — 09',
+        'title': 'Quick Start, Quick Load & Embedded Workspace',
         'text': (
             'Getting started takes seconds. On Windows, Setup verifies or installs signed Python 3.12 automatically '
             'with zero Node JS required, and Launch opens your workstation on localhost port 8085. '
             'On Linux, run the setup and launch scripts — even headless over SSH. '
-            'Your coding workspace pairs automatically inside the deck in matching dark AMOLED mode, with safe backup config sync.'
+            'Add your model folder, pick any discovered model in Quick Load, and click Load and Start — '
+            'a live VRAM progress bar tracks weight loading until your embedded dark AMOLED coding workspace is ready.'
         ),
         'captions': [
             'Fast Windows Quick Start (auto signed Python 3.12) & Linux (including SSH headless).',
-            'Auto-pairs your coding workspace inside the deck in matched Dark + AMOLED mode.',
-            'Safe config sync automatically creates a backup before updating local profiles.',
+            '1-Click Quick Load Local Model with live VRAM allocation & startup progress bar.',
+            'Auto-pairs your embedded coding workspace in Dark + AMOLED mode with safe config backup.',
         ],
     },
     {
         'id': '03_telemetry',
-        'chapter': '03 — 08',
+        'chapter': '03 — 09',
         'title': 'Universal GPU & Engine Telemetry',
         'text': (
             'On the left, real-time telemetry automatically detects every GPU in your machine — '
@@ -103,7 +106,7 @@ SCENES = [
     },
     {
         'id': '04_remote',
-        'chapter': '04 — 08',
+        'chapter': '04 — 09',
         'title': 'Local + Cloud Session Telemetry',
         'text': (
             'Even better, whenever you switch between a local model and a remote cloud model inside your coding workspace, '
@@ -118,7 +121,7 @@ SCENES = [
     },
     {
         'id': '05_benchmark',
-        'chapter': '05 — 08',
+        'chapter': '05 — 09',
         'title': 'Live Benchmark Arena',
         'text': (
             'Want honest numbers on your own hardware? Switch to the Live Benchmark Arena. '
@@ -135,7 +138,7 @@ SCENES = [
     },
     {
         'id': '06_ops_h3',
-        'chapter': '06 — 08',
+        'chapter': '06 — 09',
         'title': 'Telemetry Ops & GPU Handoff',
         'text': (
             'Telemetry Ops expands everything into a three-column command wall with zero scrolling inside the panes: '
@@ -149,35 +152,52 @@ SCENES = [
         ],
     },
     {
-        'id': '07_modellab',
-        'chapter': '07 — 08',
-        'title': 'Model Lab, Settings & Dockable Panels',
+        'id': '07_installer',
+        'chapter': '07 — 09',
+        'title': 'Hardware-Fit Library & In-Launcher Installer',
         'text': (
-            'Model Lab configures single or multi-GPU splits across Basalt, llama.cpp, Strata, Ollama, and LM Studio, '
-            'alongside a 130-model library with publisher logos. Open the new Settings preset to add local model folders, '
-            'carry project notes across models in local SQLite memory, run read-only update checks, '
-            'explore 13 bundled skills and offline LoRA preflight, or drag any panel across four resizable dock zones.'
+            'Ready to add a new model or engine? The expanded Model and Repo Library packs 178 verified models '
+            'and 42 curated GitHub repositories, from llama.cpp and Ollama to ComfyUI and Unsloth. '
+            'Toggle Fits My Rig to filter for your detected GPU VRAM without ever limiting what you can choose. '
+            'Click any model to open the spacious quant installer popup: it highlights the best-fit quantization for your hardware, '
+            'downloads with resumable staging and SHA-256 verification, and lets you load and start in one click. '
+            'Or switch to GitHub Repos, search Hugging Face or GitHub live, or paste any custom URL directly.'
         ),
         'captions': [
-            'Model Lab: 130-model library with logos + single & multi-GPU backend config.',
-            'Settings: Local Model Folders, SQLite Memory, Read-Only Updates, 13 Skills & LoRA.',
-            'Drag any panel across Left, Main, Right & Bottom zones — or click + Add Panel.',
+            '178 verified models + Fits My Rig / VRAM Only hardware-aware badges (zero limits).',
+            'Spacious Quant Installer modal: BEST FIT highlight, resumable .part & SHA-256 verified.',
+            '42 curated GitHub repos + live HF & GitHub search + paste any custom URL.',
         ],
     },
     {
-        'id': '08_outro',
-        'chapter': '08 — 08',
+        'id': '08_settings',
+        'chapter': '08 — 09',
+        'title': 'Settings, Memory, Skills & Dockable Panels',
+        'text': (
+            'Open the Settings preset to manage local model folders, carry project notes across models in local SQLite memory, '
+            'run read-only update checks, explore bundled workflow skills and offline LoRA preflight, '
+            'or drag any panel across four resizable dock zones and save your custom workstation layout.'
+        ),
+        'captions': [
+            'Settings: Local Model Folders, Profiles & Prompts, SQLite Memory & Read-Only Updates.',
+            'Bundled workflow skills, local diagnostics, plugin inventory & offline LoRA preflight.',
+            'Drag any panel across Left, Main, Right & Bottom zones — or click + Panel.',
+        ],
+    },
+    {
+        'id': '09_outro',
+        'chapter': '09 — 09',
         'title': 'Windows & Linux — Run Your Own Tests',
         'text': (
             'Everything runs 100 percent locally on Windows and Linux with zero cloud telemetry, '
             'per-process session token security, and MIT-licensed source code — verified on a clean Windows 11 sandbox install. '
             'All speeds shown came from our own test rig, so grab the free download on GitHub, '
-            'let the launcher detect your NVIDIA, AMD, or Intel GPUs, and run your own benchmarks. '
+            'let the launcher detect your NVIDIA, AMD, or Intel GPUs, download models that fit your rig, and run your own benchmarks. '
             'Full guides are on Open Source Coder dot com and AI Brain Works dot com.'
         ),
         'captions': [
             'Native Windows & Linux — verified clean-install bootstrap · Zero cloud telemetry.',
-            'Auto-detects NVIDIA, AMD & Intel GPUs (1 or multi-GPU) — run your own tests!',
+            'Auto-detects NVIDIA, AMD & Intel GPUs — download models that fit your rig!',
             'Free MIT source on GitHub · Guides at OpenSourceCoder.com & AiBrainWorX.com.',
         ],
     },
@@ -1156,6 +1176,28 @@ def draw_lab_chrome(
 # ---------------------------------------------------------------------------
 # Kokoro-82M Voiceover + Harmonic Electronic Score (48 kHz broadcast mix)
 # ---------------------------------------------------------------------------
+_KOKORO_PRONUNCIATIONS: list[tuple[str, str]] = [
+    # Heteronym fix: "Live" / "live" adjective ("live stream", "Live Benchmark") -> /lˈaɪv/ instead of /lˈɪv/
+    (r'(?<!\bto\s)\b(Live|live)\b', r'[\1](/lˈaɪv/)'),
+    # Technical abbreviations & AI brand names
+    (r'\bnvidia-smi\b', 'NVIDIA S-M-I'),
+    (r'\bamd-smi\b', 'AMD S-M-I'),
+    (r'\bllama\.cpp\b', 'llama dot C-P-P'),
+    (r'\bQwen\b', '[Qwen](/kwˈɛn/)'),
+    (r'\bAMOLED\b', '[AMOLED](/ˈæmoʊlɛd/)'),
+    (r'\bIFEval\b', '[IFEval](/ˈaɪˌɛf iːvˈæl/)'),
+    (r'\bSHA-256\b', '[SHA](/ʃˈɑː/) 256'),
+]
+
+
+def _apply_kokoro_pronunciations(text: str) -> str:
+    """Normalize heteronyms (like 'live') and technical terms with verified Kokoro Misaki IPA overrides."""
+    out = str(text)
+    for pat, repl in _KOKORO_PRONUNCIATIONS:
+        out = re.sub(pat, repl, out)
+    return out
+
+
 def synthesize_kokoro_48k(voice: str, speed: float, device: str) -> tuple[list[np.ndarray], list[float]]:
     from kokoro import KPipeline
     pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M', device=device)
@@ -1163,7 +1205,8 @@ def synthesize_kokoro_48k(voice: str, speed: float, device: str) -> tuple[list[n
     durations: list[float] = []
     for sc in SCENES:
         chunks = []
-        for _, _, audio in pipe(sc['text'], voice=voice, speed=speed):
+        spoken = _apply_kokoro_pronunciations(sc['text'])
+        for _, _, audio in pipe(spoken, voice=voice, speed=speed):
             arr = audio.detach().cpu().numpy() if hasattr(audio, 'detach') else np.asarray(audio, dtype=np.float32)
             chunks.append(arr.astype(np.float32))
         seg24 = np.concatenate(chunks) if chunks else np.zeros(int(KOKORO_SR * 4.0), dtype=np.float32)
@@ -1349,7 +1392,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             ('OUR TEST BENCH MEAN', f'{103.0 * ease_out((bp - 0.06) / 0.38):.1f} tok/s', '112.1 Coding · 0.36s TTFT', BGR_MINT),
             ('CROSS-PLATFORM', 'WIN + LINUX', 'Quick Start · Zero Node.js Needed', BGR_CYAN),
             ('LIVE BENCHMARKS', f'{int(6 * ease_out((bp - 0.14) / 0.30)):d} SUITES', 'GSM8K · MMLU · MATH · Leaderboard', BGR_MINT),
-            ('MODEL LIBRARY', f'{int(130 * ease_out((bp - 0.18) / 0.34)):d} MODELS', 'Verified Catalog + Org Logos', BGR_ORANGE),
+            ('MODEL & REPO HUB', f'{int(178 * ease_out((bp - 0.18) / 0.34)):d} MODELS', '+ 42 GitHub Repos · SHA-256 Installer', BGR_ORANGE),
         ]
         cw, ch, gap = 415, 206, 26
         x0 = 96
@@ -1546,51 +1589,78 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 draw_text(frame, stxt, sx, 788, 16, col, mono=True)
             return frame
 
-    # SCENE 6: Model Lab, NEW Settings Preset & + Add Panel Docking (3-Stage Showcase!)
+    # SCENE 6: Hardware-Fit Library, Quant Downloader Modal & 42 GitHub Repos (NEW 3-Stage Showcase!)
     if scene_idx == 6:
-        frame = bg_gen.render(gt, center_x=660.0, center_y=260.0, scale=1.05)
-        if p < 0.36:
-            e = ease_io(p / 0.36)
-            cx, cy, zm = lerp(0.50, 0.78, e), lerp(0.36, 0.44, e), lerp(1.04, 1.36, e)
+        frame = bg_gen.render(gt, center_x=680.0, center_y=260.0, scale=1.08)
+        if p < 0.34:
+            e = ease_io(p / 0.34)
+            cx, cy, zm = lerp(0.50, 0.56, e), lerp(0.49, 0.47, e), lerp(1.00, 1.12, e)
             shot, cam = warp_ui_window(assets['lab'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.1)
-            rect = map_norm_rect((0.710, 0.056, 0.995, 0.960), cam, vx, vy, vw, vh)
-            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.42, gt, 'MODEL LAB  ·  130-MODEL LIBRARY + MULTI-GPU CONFIG')
-        elif p < 0.74:
-            sp_p = (p - 0.36) / 0.38
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.10)
+            rect = map_norm_rect((0.706, 0.056, 0.996, 0.960), cam, vx, vy, vw, vh)
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.40, gt, '178 VERIFIED MODELS  ·  FITS MY RIG HARDWARE FILTER')
+            draw_stat_card(frame, 580, 185, 520, 134, '1-CLICK FIRST RUN', 'QUICK LOAD + BAR',
+                           'Auto-scans local weights · Live VRAM bar', BGR_CYAN, p / 0.14, t=gt, phase=0.25)
+        elif p < 0.72:
+            mp = (p - 0.34) / 0.38
+            e = ease_io(mp)
+            cx, cy, zm = lerp(0.50, 0.50, e), lerp(0.50, 0.49, e), lerp(1.00, 1.06, e)
+            shot, cam = warp_ui_window(assets['hf_modal'], cx, cy, zm, vw, vh)
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.35)
+            rect = map_norm_rect((0.175, 0.052, 0.825, 0.948), cam, vx, vy, vw, vh)
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.32, gt, 'QUANT INSTALLER MODAL  ·  BEST FIT  ·  SHA-256 VERIFIED')
+            if mp < 0.10:
+                apply_beat_laser_sweep(frame, mp / 0.10, BGR_MINT)
+        else:
+            gp = (p - 0.72) / 0.28
+            e = ease_io(gp)
+            cx, cy, zm = lerp(0.50, 0.57, e), lerp(0.49, 0.47, e), lerp(1.00, 1.12, e)
+            shot, cam = warp_ui_window(assets['gh_repos'], cx, cy, zm, vw, vh)
+            place_framed_ui(frame, shot, vx, vy, BGR_CYAN, t=gt, chamfer=16, phase=0.65)
+            rect = map_norm_rect((0.638, 0.056, 0.996, 0.960), cam, vx, vy, vw, vh)
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.40, gt, '42 CURATED GITHUB REPOS  ·  LIVE HF & GITHUB SEARCH  ·  + URL')
+            draw_stat_card(frame, 555, 250, 520, 134, 'ZERO CATALOG LIMITS', '+ ANY HF / GH URL',
+                           'Live HF & GitHub search · 1-Click Clone', BGR_ORANGE, (gp - 0.10) / 0.22, t=gt, phase=0.80)
+            if gp < 0.12:
+                apply_beat_laser_sweep(frame, gp / 0.12, BGR_CYAN)
+        return frame
+
+    # SCENE 7: Settings Preset, Memory, Skills & + Panel 4-Zone Docking
+    if scene_idx == 7:
+        frame = bg_gen.render(gt, center_x=660.0, center_y=260.0, scale=1.05)
+        if p < 0.62:
+            sp_p = p / 0.62
             if sp_p < 0.52:
                 e = ease_io(sp_p / 0.52)
                 cx, cy, zm = lerp(0.50, 0.24, e), lerp(0.45, 0.35, e), lerp(1.00, 1.32, e)
                 rect_n = (0.006, 0.062, 0.336, 0.748)
-                lbl = 'NEW SETTINGS PRESET  ·  LOCAL MODEL FOLDERS & PATHS'
+                lbl = 'SETTINGS PRESET  ·  LOCAL MODEL FOLDERS & PATHS'
                 col = BGR_MINT
             else:
                 e = ease_io((sp_p - 0.52) / 0.48)
                 cx, cy, zm = lerp(0.24, 0.62, e), lerp(0.35, 0.52, e), lerp(1.32, 1.24, e)
                 rect_n = (0.340, 0.520, 0.648, 0.960)
-                lbl = 'UPDATE CENTER  ·  PROFILES & PROMPTS  ·  DIAGNOSTICS  ·  SKILLS'
+                lbl = 'UPDATE CENTER  ·  SQLITE MEMORY  ·  SKILLS  ·  LORA PREFLIGHT'
                 col = BGR_CYAN
             shot, cam = warp_ui_window(assets['settings'], cx, cy, zm, vw, vh)
             place_framed_ui(frame, shot, vx, vy, col, t=gt, chamfer=16, phase=0.4)
             rect = map_norm_rect(rect_n, cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.42, gt, lbl)
-            if sp_p < 0.09:
-                apply_beat_laser_sweep(frame, sp_p / 0.09, BGR_MINT)
         else:
-            ap = (p - 0.74) / 0.26
+            ap = (p - 0.62) / 0.38
             e = ease_io(ap)
             cx, cy, zm = lerp(0.42, 0.30, e), lerp(0.46, 0.42, e), lerp(1.04, 1.24, e)
             shot, cam = warp_ui_window(assets['add'], cx, cy, zm, vw, vh)
             place_framed_ui(frame, shot, vx, vy, BGR_CYAN, t=gt, chamfer=16, phase=0.7)
             rect = map_norm_rect((0.100, 0.045, 0.362, 0.835), cam, vx, vy, vw, vh)
-            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.44, gt, '+ ADD PANEL DRAWER  ·  DOCKABLE WINDOWS  ·  L / M / R / B')
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.44, gt, '+ PANEL DRAWER  ·  DOCKABLE WINDOWS  ·  L / M / R / B')
             draw_stat_card(frame, W - 565, 160, 470, 140, '4 RESIZABLE DOCK ZONES', 'L · M · R · B',
-                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (p - 0.76) / 0.14, t=gt, phase=0.35)
+                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (ap - 0.08) / 0.25, t=gt, phase=0.35)
             if ap < 0.12:
                 apply_beat_laser_sweep(frame, ap / 0.12, BGR_CYAN)
         return frame
 
-    # SCENE 7: Windows & Linux Animated Logos + Hardware Specs + Outro CTA
+    # SCENE 8: Windows & Linux Animated Logos + Hardware Specs + Outro CTA
     frame = bg_gen.render(gt, center_x=710.0, center_y=260.0, scale=1.22)
     overlay_logo(frame, assets['logo_lg'], 96, 116)
     sp = ease_out((st - 0.25) / 0.70)
@@ -1699,6 +1769,8 @@ def main():
         'bench_done': load_bgr('aibrainworx-webui-benchmark.png'),
         'ops': load_bgr('aibrainworx-webui-telemetry-ops.png'),
         'lab': load_bgr('aibrainworx-webui-model-lab.png'),
+        'hf_modal': load_bgr('aibrainworx-webui-hf-installer.png'),
+        'gh_repos': load_bgr('aibrainworx-webui-github-repos.png'),
         'settings': load_bgr('aibrainworx-webui-settings.png'),
         'add': load_bgr('aibrainworx-webui-add-panel.png'),
     }
@@ -1708,11 +1780,11 @@ def main():
         out_dir = args.preview_frames.resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         samples = [
-            ('preview_01_win_linux_cards.png', 0, 13.5, 26.5, 13.5),
-            ('preview_02_hero_metrics.png', 0, 22.8, 26.5, 22.8),
-            ('preview_03_telemetry_stat_cards.png', 2, 18.0, 24.5, 65.5),
-            ('preview_04_bench_chart.png', 4, 24.0, 28.0, 115.0),
-            ('preview_05_outro_cta.png', 7, 6.0, 26.0, 173.0),
+            ('preview_01_hero_metrics.png', 0, 22.8, 26.5, 22.8),
+            ('preview_02_installer_lab.png', 6, 4.5, 30.0, 150.0),
+            ('preview_03_installer_modal.png', 6, 16.5, 30.0, 162.0),
+            ('preview_04_installer_github.png', 6, 25.5, 30.0, 171.0),
+            ('preview_05_outro_cta.png', 8, 6.0, 26.0, 225.0),
         ]
         prev_cache = None
         for fname, si, st_s, sd_s, gt_s in samples:
@@ -1834,8 +1906,8 @@ def main():
         if preroll_frames_list:
             prev_scene_frame = preroll_frames_list[-1].copy()
 
-        transition_styles = ['diag_laser', 'zoom_burst', 'glitch_rgb', 'shutter_split', 'diag_laser', 'zoom_burst', 'shutter_split']
-        transition_colors = [BGR_MINT, BGR_CYAN, BGR_CYAN, BGR_ORANGE, BGR_MINT, BGR_CYAN, BGR_MINT]
+        transition_styles = ['diag_laser', 'zoom_burst', 'glitch_rgb', 'shutter_split', 'diag_laser', 'zoom_burst', 'glitch_rgb', 'shutter_split']
+        transition_colors = [BGR_MINT, BGR_CYAN, BGR_CYAN, BGR_ORANGE, BGR_MINT, BGR_MINT, BGR_CYAN, BGR_MINT]
         tr_dur = 0.44
         last_scene_idx = -1
         last_rendered_frame: np.ndarray | None = None

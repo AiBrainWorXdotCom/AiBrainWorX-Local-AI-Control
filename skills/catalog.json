@@ -27,6 +27,15 @@
     "id": "awx-local-video-h3"
   },
   {
+    "name": "awx-showcase-video",
+    "kind": "Bundled original",
+    "license": "MIT",
+    "path": "awx-showcase-video/SKILL.md",
+    "url": "",
+    "review": "Original AiBrainWorX workflow for building 1080p Kokoro-82M sci-fi showcase videos, synced SRTs, and YouTube A/B thumbnails. Does not install runtimes or weights.",
+    "id": "awx-showcase-video"
+  },
+  {
     "name": "awx-model-dataset-review",
     "kind": "Bundled original",
     "license": "MIT",
