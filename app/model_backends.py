@@ -481,7 +481,7 @@ def discover(config, request):
             item = dict(
                 backend=backend, baseUrl=url, modelId=model_name(name), label=f'{name} [running]', configPath='',
                 contextWindow=_parse_context(entry, default_ctx), apiKeyEnv=model['apiKeyEnv'],
-                vision=vision, reasoningEffort='',
+                vision=vision, reasoningEffort='', live=True,
             )
             if backend == 'basalt':
                 status_val = (entry.get('status') or {}).get('value', '') if isinstance(entry.get('status'), dict) else ''
@@ -531,6 +531,39 @@ def discover(config, request):
     return dict(models=models, note='Local server inventory. Verify context and tool support for your chosen model; no inference request was sent.')
 
 
+def _norm_model_key(raw: str) -> str:
+    s = str(raw or '').strip()
+    if s.lower().endswith(('.basalt', '.gguf')):
+        s = s.rsplit('.', 1)[0]
+    return re.sub(r'[^a-z0-9]+', '', s.lower())
+
+
+def _same_model_entry(candidate: dict, configured: dict) -> bool:
+    """Match a live server model entry against the configured profile model (handling spaces/hyphens/extensions/paths)."""
+    cid = str(candidate.get('modelId') or '')
+    mid = str(configured.get('modelId') or '')
+    if cid and mid and cid == mid:
+        return True
+    cpath = str(candidate.get('modelPath') or '').strip()
+    mpath = str(configured.get('modelPath') or '').strip()
+    if cpath and mpath:
+        try:
+            if Path(cpath).resolve() == Path(mpath).resolve():
+                return True
+        except OSError:
+            if cpath.casefold() == mpath.casefold():
+                return True
+    nk_c = _norm_model_key(cid)
+    nk_m = _norm_model_key(mid)
+    if nk_c and nk_m and nk_c == nk_m:
+        return True
+    if mpath:
+        nk_file = _norm_model_key(Path(mpath).stem)
+        if nk_c and nk_file and nk_c == nk_file:
+            return True
+    return False
+
+
 def status(config, profile):
     model = normalize(profile.get('model'), config, validate_file=False)
     try:
@@ -543,16 +576,18 @@ def status(config, profile):
                         state='running' if ready else 'conflict', detail=detail)
         if model['backend'] == 'basalt':
             available = discover(config, model)['models']
-            matched = next((m for m in available if m['modelId'] == model['modelId']), None)
+            live_models = [m for m in available if m.get('live')]
+            matched = next((m for m in live_models if _same_model_entry(m, model)), None)
             if matched:
                 if matched.get('serverStatus') == 'loading':
-                    return dict(ready=False, backend='basalt', modelId=model['modelId'], state='starting',
+                    return dict(ready=False, backend='basalt', modelId=matched['modelId'], state='starting',
                                 detail='Basalt is loading weights into GPU memory. Wait until ready.')
-                return dict(ready=True, backend='basalt', modelId=model['modelId'], state='running',
+                return dict(ready=True, backend='basalt', modelId=matched['modelId'], state='running',
                             detail='Basalt is ready on this PC.')
-            if available:
+            if live_models:
+                loaded_name = live_models[0].get('modelId', 'unknown')
                 return dict(ready=False, backend='basalt', modelId=model['modelId'], state='conflict',
-                            detail='A different model is loaded on this Basalt port.')
+                            detail=f'A different model ({loaded_name}) is loaded on this Basalt port.')
             return dict(ready=False, backend='basalt', modelId=model['modelId'], state='stopped',
                         detail='Selected model is not in the local Basalt inventory.')
         if model['backend'] == 'llamacpp':
@@ -568,12 +603,19 @@ def status(config, profile):
             finally:
                 conn.close()
             available = discover(config, model)['models']
-            ready = any(m['modelId'] == model['modelId'] for m in available)
-            detail = 'llama.cpp server is ready on this PC.' if ready else 'Selected model is not in the local llama.cpp inventory.'
-            return dict(ready=bool(ready), backend='llamacpp', modelId=model['modelId'],
-                        state='running' if ready else 'conflict', detail=detail)
+            live_models = [m for m in available if m.get('live')]
+            matched = next((m for m in live_models if _same_model_entry(m, model)), None)
+            if matched:
+                return dict(ready=True, backend='llamacpp', modelId=matched['modelId'],
+                            state='running', detail='llama.cpp server is ready on this PC.')
+            if live_models:
+                loaded_name = live_models[0].get('modelId', 'unknown')
+                return dict(ready=False, backend='llamacpp', modelId=model['modelId'],
+                            state='conflict', detail=f'A different model ({loaded_name}) is loaded on this llama.cpp port.')
+            return dict(ready=False, backend='llamacpp', modelId=model['modelId'],
+                        state='stopped', detail='Selected model is not in the local llama.cpp inventory.')
         available = discover(config, model)['models']
-        ready = any(m['modelId'] == model['modelId'] for m in available)
+        ready = any(_same_model_entry(m, model) for m in available)
         detail = 'Available from the local server; it may load on the first request.' if ready else 'Selected model is not in the local server inventory.'
         return dict(ready=bool(ready), backend=model['backend'], modelId=model['modelId'], detail=detail)
     except (OSError, ValueError, TypeError):

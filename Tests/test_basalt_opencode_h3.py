@@ -147,6 +147,18 @@ class BasaltAndLlamaTests(unittest.TestCase):
             self.assertTrue(ready_status['ready'])
             self.assertEqual(ready_status['state'], 'running')
 
+            # Filename-stem hyphenated modelId (from Quick Load) must match space-separated live Basalt id without false CONFLICT
+            profile_hyphen = dict(model=dict(
+                backend='basalt',
+                baseUrl=f'http://127.0.0.1:{srv.server_port}/v1',
+                modelId='Qwen4 Heretic',
+                contextWindow=1048576,
+            ))
+            matched_status = backends.status(self.config, profile_hyphen)
+            self.assertTrue(matched_status['ready'])
+            self.assertEqual(matched_status['state'], 'running')
+            self.assertEqual(matched_status['modelId'], 'Qwen4-Heretic')
+
     def test_llamacpp_normalize_launch_spec_and_health_loading(self):
         model = dict(
             backend='llamacpp',
