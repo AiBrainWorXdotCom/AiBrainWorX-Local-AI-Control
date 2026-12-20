@@ -329,11 +329,11 @@ def _draw_energy_border(
     comet_len: float = 0.22,
     speed: float = 0.24,
 ):
-    """Draw translucent structural bevel rim + soft glow + dual orbiting laser energy comets."""
+    """Draw a sleek, calm chamfered glass rim with soft steady outer glow and CNC corner bevel caps (no tracing)."""
     if alpha <= 0.02:
         return
     H_f, W_f = frame.shape[:2]
-    pad = 12
+    pad = 10
     x1 = max(0, int(np.min(pts[:, 0])) - pad)
     y1 = max(0, int(np.min(pts[:, 1])) - pad)
     x2 = min(W_f, int(np.max(pts[:, 0])) + pad + 1)
@@ -346,59 +346,30 @@ def _draw_energy_border(
     local_pts_half = ((pts - np.array([[x1, y1]], dtype=np.int32)) * 0.5).astype(np.int32)
     glow_h = np.zeros((bh, bw, 3), dtype=np.uint8)
     cb = np.array(color_bgr, dtype=np.float32)
-    dim_col = tuple(int(v) for v in np.clip(cb * 0.42, 0, 255))
-    hot_col = tuple(int(v) for v in np.clip(cb * 0.60 + 255.0 * 0.45, 0, 255))
-    white_tip = (248, 252, 255)
+    rim_col = tuple(int(v) for v in np.clip(cb * 0.62, 0, 255))
+    glow_col = tuple(int(v) for v in np.clip(cb * 0.45, 0, 255))
+    cap_col = tuple(int(v) for v in np.clip(cb * 0.92 + 18.0, 0, 255))
 
-    # Subtle structural base rim (half-res bloom pass + full-res crisp rim)
-    cv2.polylines(glow_h, [local_pts_half], True, dim_col, 1, cv2.LINE_AA)
-
-    # Dual opposing energy-trace comets orbiting the chamfered perimeter
-    u_base = (t * speed + phase) % 1.0
-    for offset in (0.0, 0.5):
-        u_head = u_base + offset
-        segs = 5
-        for s in range(segs):
-            frac0 = s / segs
-            frac1 = (s + 1) / segs
-            sa = u_head - comet_len * (1.0 - frac0)
-            sb = u_head - comet_len * (1.0 - frac1)
-            arc_h = _sample_poly_arc(local_pts_half, sa, sb, steps=7)
-            intensity = (frac1 ** 1.7)
-            seg_c = tuple(int(v) for v in np.clip(cb * (0.28 + 0.72 * intensity), 0, 255))
-            thick = 1 if frac1 < 0.70 else 2
-            cv2.polylines(glow_h, [arc_h], False, seg_c, thick, cv2.LINE_AA)
-        hot_arc_h = _sample_poly_arc(local_pts_half, u_head - 0.035, u_head, steps=5)
-        cv2.polylines(glow_h, [hot_arc_h], False, hot_col, 2, cv2.LINE_AA)
-        tip_h = hot_arc_h[-1]
-        cv2.circle(glow_h, (int(tip_h[0]), int(tip_h[1])), 2, white_tip, -1, cv2.LINE_AA)
-
-    # Fast half-res Gaussian bloom upscaled cleanly + crisp full-res core streaks
-    bloom_h = cv2.GaussianBlur(glow_h, (0, 0), 2.2)
-    add_h = cv2.addWeighted(bloom_h, 0.95 * alpha, glow_h, 0.85 * alpha, 0.0)
-    add_full = cv2.resize(add_h, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+    # Soft steady outer ambient rim glow (no moving comets)
+    cv2.polylines(glow_h, [local_pts_half], True, glow_col, 1, cv2.LINE_AA)
+    bloom_h = cv2.GaussianBlur(glow_h, (0, 0), 2.4)
+    add_full = cv2.resize(bloom_h, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+    if alpha < 0.99:
+        add_full = cv2.convertScaleAbs(add_full, alpha=alpha * 0.75)
+    else:
+        add_full = cv2.convertScaleAbs(add_full, alpha=0.75)
     frame[y1:y2, x1:x2] = cv2.add(frame[y1:y2, x1:x2], add_full)
-    # Razor-sharp full-res comet core + white leading tip
-    for offset in (0.0, 0.5):
-        u_head = u_base + offset
-        hot_arc = _sample_poly_arc(pts, u_head - 0.045, u_head, steps=6)
-        cv2.polylines(frame, [hot_arc], False, hot_col, 2, cv2.LINE_AA)
-        tip = hot_arc[-1]
-        cv2.circle(frame, (int(tip[0]), int(tip[1])), 3, white_tip, -1, cv2.LINE_AA)
 
-    # Crisp CNC chamfer corner accent caps (TL micro-corner, TR cut, BL cut)
-    tr_cap = np.array([pts[1] - [14, 0], pts[1], pts[2], pts[2] + [0, 14]], dtype=np.int32)
-    bl_cap = np.array([pts[6] - [0, 14], pts[6], pts[5], pts[5] + [14, 0]], dtype=np.int32)
+    # Crisp full-res structural chamfered border + subtle top-edge metallic catch-light
+    cv2.polylines(frame, [pts], True, rim_col, 1, cv2.LINE_AA)
+    top_hi = tuple(int(v) for v in np.clip(cb * 0.80 + 45.0, 0, 255))
+    cv2.line(frame, (int(pts[0][0]), int(pts[0][1])), (int(pts[1][0]), int(pts[1][1])), top_hi, 1, cv2.LINE_AA)
+
+    # Precision CNC chamfer corner bevel caps (steady, clean)
+    tr_cap = np.array([pts[1] - [16, 0], pts[1], pts[2], pts[2] + [0, 16]], dtype=np.int32)
+    bl_cap = np.array([pts[6] - [0, 16], pts[6], pts[5], pts[5] + [16, 0]], dtype=np.int32)
     tl_cap = np.array([pts[7] + [0, 14], pts[7], pts[0], pts[0] + [18, 0]], dtype=np.int32)
-    cap_col = tuple(int(v) for v in np.clip(cb * (0.70 + 0.30 * alpha), 0, 255))
     cv2.polylines(frame, [tr_cap, bl_cap, tl_cap], False, cap_col, 2, cv2.LINE_AA)
-
-    # Subtle pulsing telemetry status pip along the top-right chamfer bevel
-    pulse = 0.55 + 0.45 * math.sin(t * 4.2 + phase * 6.28)
-    pip_x = int((pts[1][0] + pts[2][0]) * 0.5) - 6
-    pip_y = int((pts[1][1] + pts[2][1]) * 0.5) + 6
-    pip_col = tuple(int(v) for v in np.clip(cb * (0.45 + 0.55 * pulse) + 60 * pulse, 0, 255))
-    cv2.circle(frame, (pip_x, pip_y), 3, pip_col, -1, cv2.LINE_AA)
 
 
 def draw_panel_box(
