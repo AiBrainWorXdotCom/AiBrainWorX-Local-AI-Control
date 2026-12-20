@@ -33,7 +33,7 @@ Every panel is a dockable window that can be dragged, reordered, resized, collap
 | **Vibe Code** | Daily local & cloud coding | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `OpenCode Studio` (embedded), `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
 | **Benchmark** | Screen-recording model evaluations | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Live Benchmark Arena`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
 | **Telemetry Ops** | Mission-control monitoring wall | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Host CPU / RAM / Storage`, `Basalt 1M Engine Monitor`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Engine Live Log Stream`, `MiniMax H3 GPU Handoff` |
-| **Model Lab** | Switching backends & exploring models | `Model & OpenCode Control`, `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config` (with `Local Model Folders` bar & native browse), `Direct Local Chat`, `Model Library (130)` |
+| **Model Lab** | Switching backends, exploring & installing | `Model & OpenCode Control` (with Quick Load & live loading progress bar), `GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config` (`Save & Start`), `Direct Local Chat`, `Model & Repo Library` (178 models, 42 GitHub repos, live HF/GitHub search & installer modals) |
 | **Settings** | Folders, profiles, updates & tools | `Local Model Folders & Paths` (`ModelRoots` + engine/H3 paths), `Skills & Templates (13)`, `Profiles, Prompts & Bridges`, `Update Center` (read-only), `Memory, Diagnostics, Plugins & Training` |
 | **Focus** | Distraction-free coding | `Model & OpenCode Control`, `Basalt 1M Engine Monitor`, `OpenCode Studio` |
 
@@ -89,12 +89,17 @@ Results stream live into a large scoreboard (**Score %**, **Live/Avg Decode `tok
 
 ---
 
-## Model Lab & 130-Model Library with Org Logos
+## Model Lab, Quick Load Progress & 178-Model / 42-Repo Installer
 
-![Model Lab layout showing Models & Multi-GPU Config, Direct Local Chat, and 130-model Library with org logos](../media/aibrainworx-webui-model-lab.png)
+![Model Lab layout showing Quick Load Local Model, Models & Multi-GPU Config, Direct Local Chat, and 178-model Library with hardware-fit badges](../media/aibrainworx-webui-model-lab.png)
 
-- **Models & Multi-GPU Config:** Switch between **Basalt (Ampere 1M)**, **llama.cpp**, **Strata**, **Ollama**, **LM Studio**, and **OpenAI-compatible** servers. Configure executable paths, weights, KV cache (`q4_0`/`int8`/`q8_0`/`f16`), Basalt dual-GPU `peer` mode (`peerReserveMib`, `peerExclusive`), or `llama.cpp` `--split-mode`, `--main-gpu`, and `--tensor-split`. Click **Scan Local & Live** to discover running endpoints and offline `.basalt` / `.gguf` weights inside configured `ModelRoots`.
-- **Model Library (130 models + datasets):** Updated December 2026 with **74 verified late-2026 entries** across Text, Vision, Video, Voice/TTS, ASR, Embeddings, Edge, and Research. Each row and detail card displays a cached organization logo via `/api/org-avatar/<org>` (fetched from Hugging Face with clean SVG initials fallback).
+![Spacious Model Inspector & Installer modal with GGUF quantizations, BEST FIT recommendation, FITS VRAM badges, and SHA-256 verification](../media/aibrainworx-webui-hf-installer.png)
+
+![Curated 42 GitHub AI repositories tab with owner logos, star counts, and 1-click Repository Cloner](../media/aibrainworx-webui-github-repos.png)
+
+- **1-Click Quick Load & Live Loading Progress Bar:** Inside **Model & OpenCode Control**, first-time users can add a local model folder (`+ Add Model Folder`), pick any discovered `.basalt`, `.gguf`, or Strata model from **Quick Load Local Model**, and click **`Load & Start`** (or **`Save & Start`** in `Models & Multi-GPU Config`). While weights load into GPU VRAM, an animated progress bar displays elapsed time, live VRAM fill delta, and real-time engine log lines until the server reports ready.
+- **Hardware-Aware Model & Repo Library (178 models + 42 GitHub repos + Live Search):** Automatically inspects your detected GPU VRAM and system RAM to display **`Fits My Rig`**, **`VRAM Only`**, and **`All`** filter pills plus per-model fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`) without restricting access to any model. Includes **42 curated GitHub AI repositories** (`Engines`, `Coding & UI`, `Video & Image`, `Voice & Audio`, `Training & Eval`) with live GitHub owner avatars, plus unrestricted **`Search HF Live`**, **`Search GitHub Live`**, and **`+ URL`** modal entry.
+- **Spacious Quant Downloader & GitHub Cloner Modals:** Clicking any model opens the **Model Inspector & Installer** modal (`app/model_installer.py`) showing every `.gguf` / `.basalt` quantization with exact GB size, hardware-fit badge, **`★ BEST FIT`** recommendation, optional vision `mmproj` files, and companion GGUF repos for base safetensors cards. Downloads stage to `.part` with HTTP Range resume, disk-space checks, live `MB/s` + ETA progress, and full **SHA-256 verification** before atomic rename and 1-click **`Load & Start`**. Clicking any GitHub repo opens the **GitHub Repository Cloner** modal with destination folder browsing, optional shallow clone (`--depth 1`), and live `git clone --progress` tracking in **`⬇ Install`**.
 
 ---
 

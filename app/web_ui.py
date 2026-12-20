@@ -90,6 +90,36 @@ def _get_org_avatar(org: str) -> tuple[bytes, str]:
             _AVATAR_CACHE[org] = result
     return result
 
+def _get_github_avatar(owner: str) -> tuple[bytes, str]:
+    if not _ORG_RE.fullmatch(owner):
+        return _fallback_avatar_svg('GH')
+    cache_key = 'gh:' + owner.lower()
+    with _AVATAR_LOCK:
+        cached = _AVATAR_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    headers = {'User-Agent': 'AiBrainWorX-Model-Launcher/1.0'}
+    result = None
+    try:
+        req = urllib.request.Request(f'https://github.com/{urllib.parse.quote(owner, safe="")}.png?size=64', headers=headers)
+        with urllib.request.urlopen(req, timeout=5) as r:
+            final_host = (urllib.parse.urlsplit(r.geturl()).hostname or '').lower()
+            if final_host in ('github.com', 'avatars.githubusercontent.com') or final_host.endswith('.githubusercontent.com'):
+                ctype = (r.headers.get('Content-Type') or 'image/png').split(';', 1)[0].strip()
+                blob = r.read(256 * 1024)
+                if blob and ctype in {'image/png', 'image/jpeg', 'image/webp', 'image/gif'}:
+                    result = (blob, ctype)
+    except Exception:
+        pass
+    if result is None:
+        result = _fallback_avatar_svg(owner)
+    with _AVATAR_LOCK:
+        if len(_AVATAR_CACHE) < 384:
+            _AVATAR_CACHE[cache_key] = result
+    return result
+
+
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
@@ -97,6 +127,7 @@ import control_core as core
 import h3_coordinator
 import live_benchmark
 import model_backends as backends
+import model_installer
 import model_lifecycle
 import opencode_integration
 import plugin_host
@@ -184,6 +215,203 @@ def _browse_path(mode: str = 'folder', filter_key: str = 'all', title: str = 'Se
         return {'path': str(path or ''), 'cancelled': not bool(path)}
     except Exception as exc:
         raise RuntimeError('Install zenity, kdialog, or python3-tk for GUI folder picking — or paste the absolute Linux path directly.') from exc
+
+
+def _auto_find_engine_exe(config: dict, backend: str) -> str:
+    """Return configured engine binary or scan ModelRoots for basalt-server / llama-server."""
+    key = 'BasaltExecutable' if backend == 'basalt' else 'LlamaServerExecutable'
+    configured = str(config.get(key) or '').strip()
+    if configured and Path(configured).is_file():
+        return configured
+    targets = ('basalt-server.exe', 'basalt.exe') if os.name == 'nt' else ('basalt-server', 'basalt')
+    if backend == 'llamacpp':
+        targets = ('llama-server.exe',) if os.name == 'nt' else ('llama-server',)
+    roots = [Path(r.strip()) for r in (config.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
+    for root in roots:
+        if not root.is_dir():
+            continue
+        stack = [(root, 0)]
+        while stack:
+            cur, depth = stack.pop()
+            try:
+                entries = sorted(cur.iterdir(), key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.is_file() and entry.name.lower() in targets:
+                    return str(entry.resolve())
+                if entry.is_dir() and depth < 3 and entry.name.lower() not in backends.SKIP_DIRS:
+                    stack.append((entry, depth + 1))
+    return configured
+
+
+def _quick_local_models(config: dict) -> dict:
+    """Scan all configured ModelRoots once for Basalt (.basalt), llama.cpp (.gguf), and Strata weights."""
+    exes = {
+        'basalt': _auto_find_engine_exe(config, 'basalt'),
+        'llamacpp': _auto_find_engine_exe(config, 'llamacpp'),
+    }
+    items: list[dict] = []
+    seen: set[str] = set()
+    for bk in ('basalt', 'llamacpp', 'strata'):
+        try:
+            if bk == 'strata':
+                found = backends.discover(config, {'backend': 'strata'}).get('models', [])
+            else:
+                found = backends._scan_local_weights(
+                    config,
+                    {'executablePath': exes.get(bk, '')},
+                    bk,
+                    backends.DEFAULT_URLS[bk],
+                )
+        except Exception:
+            found = []
+        for m in found:
+            path_key = str(m.get('modelPath') or m.get('configPath') or m.get('modelId') or '').casefold()
+            if not path_key or path_key in seen:
+                continue
+            seen.add(path_key)
+            exe = str(m.get('executablePath') or exes.get(bk, '')).strip()
+            p_obj = Path(m['modelPath']) if m.get('modelPath') else None
+            size_gb = None
+            if p_obj and p_obj.is_file():
+                try:
+                    size_gb = round(p_obj.stat().st_size / (1024 ** 3), 1)
+                except OSError:
+                    pass
+            items.append({
+                'backend': bk,
+                'modelId': m.get('modelId', ''),
+                'label': m.get('label') or m.get('modelId', ''),
+                'modelPath': m.get('modelPath', ''),
+                'configPath': m.get('configPath', ''),
+                'executablePath': exe,
+                'baseUrl': m.get('baseUrl') or backends.DEFAULT_URLS[bk],
+                'contextWindow': int(m.get('contextWindow') or (1048576 if bk == 'basalt' else 65536)),
+                'kvMode': m.get('kvMode') or ('q4_0' if bk == 'basalt' else 'q8_0'),
+                'sizeGb': size_gb,
+                'hasExecutable': True if bk == 'strata' else bool(exe and Path(exe).is_file()),
+            })
+    roots = [str(r) for r in (config.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
+    return {
+        'models': items,
+        'modelRoots': roots,
+        'executables': exes,
+        'needsFolder': len(roots) == 0 and len(items) == 0,
+    }
+
+
+def _quick_load_model(cfg_path: str, body: dict) -> dict:
+    """Save a quick-picked local model into the active profile and optionally start it immediately."""
+    config = core.load_config(cfg_path)
+    bk = str(body.get('backend') or '').strip().lower()
+    if bk not in ('basalt', 'llamacpp', 'strata', 'ollama', 'lmstudio', 'compatible'):
+        raise ValueError('Choose a valid model backend.')
+    exe = str(body.get('executablePath') or '').strip()
+    if bk in ('basalt', 'llamacpp'):
+        if not exe:
+            exe = _auto_find_engine_exe(config, bk)
+        if exe and Path(exe).is_file():
+            key = 'basaltExecutable' if bk == 'basalt' else 'llamaServerExecutable'
+            _save_settings_local(cfg_path, {key: exe})
+            config = core.load_config(cfg_path)
+    st = core.ensure_state(config)
+    active = json.loads(json.dumps(core.get_profile(st)))
+    pm = active.setdefault('model', {})
+    pm['backend'] = bk
+    pm['baseUrl'] = str(body.get('baseUrl') or backends.DEFAULT_URLS[bk]).strip()
+    pm['modelId'] = str(body.get('modelId') or '').strip() or 'local-model'
+    pm['contextWindow'] = int(body.get('contextWindow') or (1048576 if bk == 'basalt' else 65536))
+    pm['kvMode'] = str(body.get('kvMode') or ('q4_0' if bk == 'basalt' else 'q8_0')).strip()
+    if bk == 'strata':
+        pm['configPath'] = str(body.get('configPath') or '').strip()
+        pm['modelPath'] = ''
+        pm['executablePath'] = ''
+    else:
+        pm['modelPath'] = str(body.get('modelPath') or '').strip()
+        pm['configPath'] = ''
+        pm['executablePath'] = exe
+        if bk == 'basalt':
+            pm.setdefault('gpuMode', 'peer')
+            pm.setdefault('peerReserveMib', 128)
+            pm.setdefault('peerExclusive', True)
+        elif bk == 'llamacpp':
+            pm.setdefault('splitMode', 'layer')
+            pm.setdefault('mainGpu', 0)
+    saved = core.save_profile(config, {'profile': active, 'revision': st.get('revision', 0), 'saveAsNew': False})
+    auto_start = bool(body.get('autoStart', True))
+    if not auto_start or bk not in ('basalt', 'llamacpp', 'strata'):
+        return {'saved': True, 'started': False, 'profile': saved.get('active')}
+    if bk in ('basalt', 'llamacpp') and not (exe and Path(exe).is_file()):
+        return {
+            'saved': True,
+            'started': False,
+            'needsExecutable': True,
+            'backend': bk,
+            'message': f'Select your {"basalt-server" if bk == "basalt" else "llama-server"} executable once to start this model.',
+        }
+    ctrl = _run_model_control(cfg_path, 'Start', timeout=60)
+    return {'saved': True, 'started': True, 'control': ctrl, 'message': ctrl.get('message') or 'Model starting...'}
+
+
+def _ensure_model_root(cfg_path: str, folder: str):
+    """Add folder to ModelRoots in config.local.json if it is not already covered."""
+    try:
+        target = Path(folder).resolve()
+        if not target.is_dir():
+            return
+        raw_cfg = core.read_json(cfg_path)
+        if not isinstance(raw_cfg, dict):
+            return
+        roots = [str(r) for r in (raw_cfg.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
+        for existing in roots:
+            try:
+                ep = Path(existing).resolve()
+                if target == ep or target.is_relative_to(ep):
+                    return
+            except Exception:
+                continue
+        roots.append(str(target))
+        raw_cfg['ModelRoots'] = roots
+        core.write_json(cfg_path, raw_cfg)
+    except Exception:
+        pass
+
+
+def _build_library_payload() -> dict:
+    """Return full Model Library, GitHub Repos, Datasets, and live hardware-fit badges."""
+    models = json.loads((APP_DIR / 'model-details.json').read_text(encoding='utf-8'))
+    datasets = json.loads((APP_DIR / 'dataset-suggestions.json').read_text(encoding='utf-8'))
+    repos_path = APP_DIR / 'github-repos.json'
+    repos = json.loads(repos_path.read_text(encoding='utf-8')) if repos_path.is_file() else []
+    hw = model_installer.detect_hardware_summary()
+    vram_gb = float(hw.get('totalVramGb') or 0.0)
+    ram_gb = float(hw.get('ramTotalGb') or 0.0)
+    enriched_models = []
+    fit_vram_count = 0
+    fit_any_count = 0
+    for m in models:
+        item = dict(m)
+        fit = model_installer.assess_model_fit(item, vram_gb, ram_gb)
+        item['fit'] = fit
+        if fit.get('tier') == 'fits_vram':
+            fit_vram_count += 1
+        if fit.get('fitsHardware'):
+            fit_any_count += 1
+        enriched_models.append(item)
+    return {
+        'models': enriched_models,
+        'repos': repos,
+        'datasets': datasets,
+        'hardware': hw,
+        'counts': {
+            'models': len(enriched_models),
+            'repos': len(repos),
+            'datasets': len(datasets),
+            'fitsVram': fit_vram_count,
+            'fitsHardware': fit_any_count,
+        },
+    }
 
 
 def _read_settings_view(config: dict) -> dict:
@@ -451,7 +679,12 @@ def make_handler(config_path: str):
         def do_GET(self):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
-            protected = path.startswith('/api/') and path != '/api/health' and not path.startswith('/api/org-avatar/')
+            protected = (
+                path.startswith('/api/')
+                and path != '/api/health'
+                and not path.startswith('/api/org-avatar/')
+                and not path.startswith('/api/gh-avatar/')
+            )
             if not self._authorize(api=protected):
                 return
             try:
@@ -478,6 +711,20 @@ def make_handler(config_path: str):
                 if path.startswith('/api/org-avatar/'):
                     org = urllib.parse.unquote(path.split('/api/org-avatar/', 1)[1]).strip('/')
                     blob, ctype = _get_org_avatar(org)
+                    self.send_response(200)
+                    self.send_header('Content-Type', ctype)
+                    self.send_header('Content-Length', str(len(blob)))
+                    self.send_header('Cache-Control', 'public, max-age=86400')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+                    self.send_header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox")
+                    self.end_headers()
+                    self.wfile.write(blob)
+                    return
+
+                if path.startswith('/api/gh-avatar/'):
+                    owner = urllib.parse.unquote(path.split('/api/gh-avatar/', 1)[1]).strip('/')
+                    blob, ctype = _get_github_avatar(owner)
                     self.send_response(200)
                     self.send_header('Content-Type', ctype)
                     self.send_header('Content-Length', str(len(blob)))
@@ -569,9 +816,29 @@ def make_handler(config_path: str):
                     return
 
                 if path == '/api/library':
-                    models = json.loads((APP_DIR / 'model-details.json').read_text(encoding='utf-8'))
-                    datasets = json.loads((APP_DIR / 'dataset-suggestions.json').read_text(encoding='utf-8'))
-                    self._send_json({'models': models, 'datasets': datasets})
+                    self._send_json(_build_library_payload())
+                    return
+
+                if path == '/api/install/jobs':
+                    self._send_json({
+                        'jobs': model_installer.list_jobs(),
+                        'hardware': model_installer.detect_hardware_summary(),
+                    })
+                    return
+
+                if path == '/api/install/hf-search':
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    q = qs.get('q', [''])[0]
+                    gguf_only = qs.get('gguf', ['0'])[0] in ('1', 'true', 'yes')
+                    limit = int(qs.get('limit', ['20'])[0] or 20)
+                    self._send_json(model_installer.search_hf_models(q, limit=limit, gguf_only=gguf_only))
+                    return
+
+                if path == '/api/install/gh-search':
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    q = qs.get('q', [''])[0]
+                    limit = int(qs.get('limit', ['15'])[0] or 15)
+                    self._send_json(model_installer.search_github_repos(q, limit=limit))
                     return
 
                 if path == '/api/memory':
@@ -598,6 +865,10 @@ def make_handler(config_path: str):
 
                 if path == '/api/settings':
                     self._send_json(_read_settings_view(config))
+                    return
+
+                if path == '/api/models/local-quick':
+                    self._send_json(_quick_local_models(config))
                     return
 
                 if path == '/api/updates':
@@ -648,6 +919,55 @@ def make_handler(config_path: str):
 
                 if path == '/api/model/stop':
                     self._send_json(_run_model_control(cfg_path, 'Stop', timeout=60))
+                    return
+
+                if path == '/api/model/quick-load':
+                    self._send_json(_quick_load_model(cfg_path, body))
+                    return
+
+                if path == '/api/install/hf-inspect':
+                    self._send_json(model_installer.inspect_hf_repo(
+                        str(body.get('repo') or ''),
+                        include_companions=bool(body.get('includeCompanions', True)),
+                    ))
+                    return
+
+                if path == '/api/install/download':
+                    roots = [str(r) for r in (config.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
+                    dest = str(body.get('destDir') or '').strip() or (roots[0] if roots else '')
+                    if not dest:
+                        raise ValueError('Choose a destination folder (or add a Model Folder in Settings) before downloading.')
+                    job = model_installer.start_hf_download(
+                        repo=str(body.get('repo') or ''),
+                        filename=str(body.get('filename') or ''),
+                        dest_dir=dest,
+                        revision=str(body.get('revision') or 'main'),
+                        expected_size=int(body.get('expectedSize') or 0),
+                        expected_sha256=str(body.get('expectedSha256') or ''),
+                        on_complete=lambda j: _ensure_model_root(cfg_path, j.get('destRoot') or dest),
+                    )
+                    self._send_json(job)
+                    return
+
+                if path == '/api/install/github':
+                    roots = [str(r) for r in (config.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
+                    fallback = str(config.get('WorkspaceRoot') or '') or (roots[0] if roots else '')
+                    dest = str(body.get('destDir') or '').strip() or fallback
+                    if not dest:
+                        raise ValueError('Choose a local folder to clone this GitHub repository into.')
+                    job = model_installer.start_github_clone(
+                        repo=str(body.get('repo') or ''),
+                        dest_dir=dest,
+                        shallow=bool(body.get('shallow', True)),
+                    )
+                    self._send_json(job)
+                    return
+
+                if path == '/api/install/cancel':
+                    self._send_json(model_installer.cancel_job(
+                        str(body.get('id') or ''),
+                        delete_partial=bool(body.get('deletePartial', False)),
+                    ))
                     return
 
                 if path == '/api/profile/switch':

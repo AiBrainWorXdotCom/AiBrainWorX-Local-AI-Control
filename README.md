@@ -11,7 +11,7 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 > **New — Fullscreen Dockable Sci-Fi Web UI Workstation (Windows & Linux):**
 > - **Windows:** Run `Launch.cmd` (or `app/Launcher.ps1 -Action WebUI`).
 > - **Linux:** Run `chmod +x setup.sh launch.sh && ./setup.sh && ./launch.sh` ([Full Linux Guide](docs/linux.md)).
-> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows & Linux, the **130-model Library** with company logos, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
+> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, 1-click **Quick Load Local Model** with a live VRAM loading progress bar, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows & Linux, the **178-model + 42-GitHub-repo Library** with hardware-fit badges, live HF/GitHub search & SHA-256-verified in-launcher installer modals, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
 
 Download, extract and run from your chosen folder. No fixed launcher installation path or registry registration is required. Python, Node, model servers and weights are separate dependencies. Run **Setup.cmd on each PC**; this is not a standalone executable or a bundle of models.
 
@@ -29,10 +29,10 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 | Workspace | What you can do |
 | --- | --- |
-| **Vibe Code** | Start a model, auto-pair the embedded **OpenCode Studio** in dark `AMOLED` mode, and monitor dual-GPU thermals, **Basalt 1M**, and **OpenCode Remote Telemetry**. |
+| **Vibe Code** | Quick-load any discovered local model with a live VRAM loading progress bar, auto-pair the embedded **OpenCode Studio** in dark `AMOLED` mode, and monitor per-GPU thermals, **Basalt 1M**, and **OpenCode Remote Telemetry**. |
 | **Benchmark** | Run 6 deterministic local speed, reasoning, instruction-following, and long-context retrieval suites with a live streaming scoreboard and persisted leaderboard (HumanEval is disabled pending sandboxed execution). |
 | **Telemetry Ops** | Watch the 3-column monitoring wall: GPU, CPU/RAM/disk, Basalt 1M engine, API Request Monitor, live logs, OpenCode remote usage, and MiniMax H3 handoff. |
-| **Model Lab** | Browse the **130-model** source-linked catalog with company/org logos, add local model folders, configure Basalt / `llama.cpp` multi-GPU splits, and chat directly over loopback. |
+| **Model Lab** | Browse **178 verified models** & **42 curated GitHub repos** (plus unrestricted live HF/GitHub search and `+ URL`), filter by **`Fits My Rig`** / **`VRAM Only`** for your detected GPUs, download SHA-256-verified GGUF/Basalt quants or clone GitHub repos inside spacious popup modals, configure multi-GPU splits, and chat directly over loopback. |
 | **Settings** | Manage local model folders (`ModelRoots`), engine & H3 paths, project profiles & prompt presets, sampling, read-only Update Center, 13 bundled skills, SQLite Memory, Diagnostics, Plugins & Training preflight. |
 | **Focus** | Distraction-free coding with `OpenCode Studio`, `Model & OpenCode Control`, and `Basalt 1M Engine Monitor`. |
 
@@ -42,7 +42,11 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 ![Live Benchmark Arena mid-run streaming at 101.9 tok/s with both RTX 3060 GPUs active](media/aibrainworx-webui-benchmark-live.png)
 
-![Model Lab showing Models & Multi-GPU Config, Direct Local Chat, and 130-model Library with org logos](media/aibrainworx-webui-model-lab.png)
+![Model Lab showing Quick Load Local Model, Models & Multi-GPU Config, Direct Local Chat, and 178-model Library with Fits My Rig hardware badges](media/aibrainworx-webui-model-lab.png)
+
+![Spacious Model Inspector & Installer modal showing exact GGUF quantizations, BEST FIT & FITS VRAM badges, SHA-256 hashes, and destination folder picker](media/aibrainworx-webui-hf-installer.png)
+
+![Model & Repo Library switched to 42 curated GitHub AI repositories with owner logos, star counts, and 1-click GitHub Cloner modal](media/aibrainworx-webui-github-repos.png)
 
 ![Settings preset showing Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics](media/aibrainworx-webui-settings.png)
 
@@ -70,9 +74,9 @@ The launcher is a **portable source package** — no registry registration, no f
    - **Step 2** defaults to **1 — Web UI Workstation Quick Start** (zero downloads, zero mandatory model ID — configure **Basalt**, **`llama.cpp`**, **Ollama**, **LM Studio**, **Strata**, or **OpenCode** right inside the browser) plus an optional **Local Model Folder (`ModelRoots`)** prompt. Large Strata downloads never start unless you type `DOWNLOAD`.
    - **Step 3–4** offer optional npm coding clients (press Enter/`n` to skip cleanly) and set your default workspace folder.
 3. **Launch the Workstation:** Double-click **`Launch.cmd`**. It starts the loopback Web UI server on **`http://127.0.0.1:8085`** and opens your browser automatically.
-4. **Add Your Local Model Folder & Start a Model:**
-   - Click **`Settings`** (or **`Model Lab`**) → **`+ Browse Folder`** under **Local Model Folders (`ModelRoots`)** to add your `.basalt` / `.gguf` folder.
-   - In **`Model Lab → Models & Multi-GPU Config`**, select your backend (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, or `Compatible`), pick a discovered weight (or browse with `...`), click **`Save Profile`**, and click **`Start Model`**.
+4. **Load Your First Model (or Download One Inside the Launcher):**
+   - **Already have `.gguf` / `.basalt` files?** Click **`+ Add Model Folder`** right inside **Model & OpenCode Control** (or in **`Settings`**), pick your model in the **Quick Load Local Model** dropdown, and click **`Load & Start`**. A live loading progress bar tracks elapsed time, VRAM allocation, and engine startup logs until ready.
+   - **Need a model or engine?** Click **`Download Models`** (or **`Model Lab`**) → toggle **`Fits My Rig`** to see models matched to your detected GPU VRAM, click any model to inspect its exact quantizations (**`★ BEST FIT`** highlighted) and download with `.part` staging + SHA-256 verification, then click **`Load & Start`** — or switch to **`GitHub Repos (42)`** / **`+ URL`** to clone any open-source engine or paste any Hugging Face / GitHub URL directly.
 
 > Need troubleshooting, manual `winget` commands, or recovery steps? See [First-Time Windows Setup & Recovery](docs/first-run.md).
 

@@ -42,8 +42,8 @@ body { display: flex; flex-direction: column; }
 /* TOP COMMAND HUD */
 .hud {
   height: 48px; min-height: 48px; background: rgba(9, 14, 21, .94);
-  border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 7px;
-  padding: 0 11px; position: relative; z-index: 40; backdrop-filter: blur(8px); overflow: hidden;
+  border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 5px;
+  padding: 0 9px; position: relative; z-index: 40; backdrop-filter: blur(8px); overflow: hidden;
 }
 .hud::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
@@ -57,14 +57,14 @@ body { display: flex; flex-direction: column; }
   border: 1px solid rgba(0, 245, 155, .32); background: var(--emerald-dim);
   padding: 2px 6px; border-radius: 3px; text-transform: uppercase;
 }
-@media (max-width: 1520px) { .hud-tag { display: none; } }
-@media (max-width: 1460px) { #hudCpu, #hudRam, #btnResetLayout { display: none; } }
-@media (max-width: 1200px) { #hudGpus { display: none; } }
-.preset-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+@media (max-width: 1580px) { .hud-tag { display: none; } }
+@media (max-width: 1480px) { #hudCpu, #hudRam, #btnResetLayout { display: none; } }
+@media (max-width: 1240px) { #hudGpus { display: none; } }
+.preset-bar { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
 .hud-btn {
   background: transparent; border: 1px solid var(--line); color: var(--muted);
-  font-family: var(--mono); font-size: 11.5px; letter-spacing: .5px; text-transform: uppercase;
-  padding: 6px 10px; border-radius: 3px; cursor: pointer; transition: all .14s;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .4px; text-transform: uppercase;
+  padding: 5px 8px; border-radius: 3px; cursor: pointer; transition: all .14s;
   display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
 }
 .hud-btn:hover { color: var(--text); border-color: var(--cyan); background: var(--cyan-dim); }
@@ -93,6 +93,40 @@ body { display: flex; flex-direction: column; }
 .led.cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .led.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .led.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+/* MODEL LOADING PROGRESS BAR & QUICK PICKER */
+@keyframes awxLoadSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+.load-box {
+  margin: 6px 0 8px; padding: 8px 9px; border-radius: 3px;
+  border: 1px solid rgba(255, 176, 32, .52); background: rgba(255, 176, 32, .08);
+}
+.load-box.stopping { border-color: rgba(255, 85, 102, .5); background: rgba(255, 85, 102, .08); }
+.load-box.err { border-color: rgba(255, 85, 102, .65); background: rgba(255, 85, 102, .12); }
+.load-track {
+  position: relative; height: 7px; border-radius: 3px; overflow: hidden;
+  background: rgba(9, 14, 21, .92); border: 1px solid var(--line-hi); margin: 6px 0 5px;
+}
+.load-fill.indet {
+  position: absolute; top: 0; bottom: 0; width: 34%;
+  background: linear-gradient(90deg, transparent, var(--amber), var(--emerald), transparent);
+  box-shadow: 0 0 10px rgba(0, 245, 155, .6);
+  animation: awxLoadSweep 1.35s ease-in-out infinite;
+}
+.load-fill.det {
+  height: 100%; background: linear-gradient(90deg, var(--cyan), var(--emerald));
+  box-shadow: 0 0 8px rgba(0, 245, 155, .5); transition: width .3s ease;
+}
+.load-log {
+  font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qpick-box {
+  margin: 6px 0; padding: 7px 8px; border-radius: 3px;
+  border: 1px solid rgba(34, 211, 238, .35); background: rgba(34, 211, 238, .06);
+}
 
 /* ADD PANEL DRAWER */
 .add-menu {
@@ -309,6 +343,30 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-family: var(--mo
 }
 .lib-thumb.lg { width: 46px; height: 46px; min-width: 46px; }
 .lib-info { flex: 1; min-width: 0; }
+.hw-fit-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  padding: 6px 9px; margin-bottom: 7px; border-radius: 3px;
+  border: 1px solid rgba(34,211,238,.28); background: rgba(34,211,238,.05);
+}
+.custom-url-bar {
+  display: flex; gap: 5px; margin-bottom: 7px; padding: 6px 8px; border-radius: 3px;
+  border: 1px solid var(--line-hi); background: #060b12;
+}
+.file-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px; border: 1px solid var(--line); background: #060b12; border-radius: 3px;
+  margin-bottom: 4px; font-size: 12px;
+}
+.file-row.rec { border-color: rgba(0,245,155,.5); background: rgba(0,245,155,.06); }
+.file-row.hi { border-color: var(--cyan); background: rgba(34,211,238,.08); }
+.job-card {
+  padding: 8px 10px; border: 1px solid rgba(34,211,238,.45); background: rgba(8,15,24,.95);
+  border-radius: 3px; margin-bottom: 6px;
+}
+.job-card.done { border-color: rgba(0,245,155,.55); background: rgba(0,245,155,.06); }
+.job-card.err { border-color: rgba(255,85,102,.55); background: rgba(255,85,102,.07); }
+.job-card.cancel { border-color: var(--line-hi); opacity: .82; }
+.pill.green.active { border-color: var(--emerald); color: var(--emerald); background: var(--emerald-dim); }
 
 /* Chat */
 .chat-wrap { display: flex; flex-direction: column; height: 100%; min-height: 240px; }
@@ -328,6 +386,36 @@ th { font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var
 }
 .toast.ok { border-color: var(--emerald); color: var(--emerald); }
 .toast.err { border-color: var(--red); color: #ffb3bc; }
+
+/* MODAL DIALOG (spacious model inspector, downloader & GitHub cloner) */
+.awx-modal-backdrop {
+  position: fixed; inset: 0; z-index: 160; display: none; align-items: center; justify-content: center;
+  background: rgba(3, 6, 11, .78); backdrop-filter: blur(5px); padding: 18px;
+}
+.awx-modal-backdrop.open { display: flex; }
+.awx-modal {
+  width: min(820px, 95vw); max-height: 88vh; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, #0e1622, #080d14); border: 1px solid var(--line-hi);
+  border-radius: 5px; box-shadow: 0 24px 64px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255,255,255,.04);
+  overflow: hidden; position: relative;
+}
+.awx-modal::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 14px; height: 14px;
+  border-top: 2px solid var(--emerald); border-left: 2px solid var(--emerald); pointer-events: none;
+}
+.awx-modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 14px; background: rgba(16, 25, 38, .96); border-bottom: 1px solid var(--line);
+}
+.awx-modal-body { flex: 1; overflow-y: auto; padding: 14px; min-height: 0; }
+.awx-modal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; background: rgba(11, 17, 26, .96); border-top: 1px solid var(--line);
+}
+.fit-badge-vram { border-color: rgba(0,245,155,.5); background: var(--emerald-dim); color: var(--emerald); }
+.fit-badge-tight { border-color: rgba(245,158,11,.5); background: var(--amber-dim); color: var(--amber); }
+.fit-badge-offload { border-color: rgba(34,211,238,.45); background: var(--cyan-dim); color: var(--cyan); }
+.fit-badge-heavy { border-color: rgba(148,163,184,.35); background: rgba(148,163,184,.08); color: var(--muted); }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: #06090e; }
@@ -353,9 +441,10 @@ th { font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var
     <button class="hud-btn" data-preset="focus">Focus</button>
   </div>
 
-  <button class="hud-btn" id="btnAddMenu">+ Add Panel</button>
+  <button class="hud-btn" id="btnAddMenu">+ Panel</button>
+  <button class="hud-btn" id="btnHudDownloads" title="Downloads, Model Installer & GitHub Clones">⬇ Install</button>
   <button class="hud-btn" id="btnResetLayout" title="Reset dock layout">Reset</button>
-  <button class="hud-btn" id="btnFullscreen" title="Toggle fullscreen workstation">Fullscreen</button>
+  <button class="hud-btn" id="btnFullscreen" title="Toggle fullscreen workstation">&#x26F6;</button>
 
   <div class="hud-metrics">
     <span class="tel-pill" id="hudCpu">CPU <strong>--%</strong></span>
@@ -379,6 +468,21 @@ th { font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var
   </div>
   <div class="split-h" id="split-ub"></div>
   <div class="dock-bottom" id="zone-bottom" data-zone="bottom" data-zone-label="BOTTOM DOCK" style="flex: 0 0 215px;"></div>
+</div>
+
+<!-- MODAL POPUP HOST (Model Quant Downloader, GitHub Cloner, Custom URL & Queue) -->
+<div class="awx-modal-backdrop" id="awxModalOverlay" role="dialog" aria-modal="true">
+  <div class="awx-modal" id="awxModalBox">
+    <div class="awx-modal-head">
+      <div class="row" style="gap:9px;min-width:0;flex:1;">
+        <span class="led green" id="awxModalLed"></span>
+        <strong class="mono" id="awxModalTitle" style="font-size:13.5px;letter-spacing:.7px;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">MODEL &amp; REPO INSTALLER</strong>
+      </div>
+      <button class="hud-btn" id="awxModalClose" style="padding:3px 9px;">&#10005; Close</button>
+    </div>
+    <div class="awx-modal-body" id="awxModalBody"></div>
+    <div class="awx-modal-foot" id="awxModalFoot"></div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -426,7 +530,7 @@ const PANELS = {
   sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
   h3_handoff:      { title: 'MiniMax H3 GPU Handoff',    group: 'Monitor & Telemetry', desc: 'ComfyUI 8191/8192 queues, dual-GPU lock & Free VRAM' },
   models_cfg:      { title: 'Models & Multi-GPU Config', group: 'Models & Library',  desc: 'Switch 6 backends, add model folders, browse weights, set GPU split' },
-  model_library:   { title: 'Model Library (130)',       group: 'Models & Library',  desc: '130 verified open models (Qwen4, Gemma 4, H3, MOSS-TTS) & datasets', grow: true },
+  model_library:   { title: 'Model & Repo Library',      group: 'Models & Library',  desc: '178 verified models, 42 GitHub repos, live HF/GitHub search, hardware-fit badges & 1-click installer', grow: true },
   local_settings:  { title: 'Local Model Folders & Paths', group: 'Settings & Updates', desc: 'Add/remove ModelRoots folders, engine executables & H3 paths' },
   profiles_prompts:{ title: 'Profiles, Prompts & Bridges', group: 'Settings & Updates', desc: 'Project profiles, prompt presets, sampling, Blender/Unreal/Android bridges', grow: true },
   update_center:   { title: 'Update Center',             group: 'Settings & Updates', desc: 'Read-only version checks for launcher, runtimes, models, skills & plugins', grow: true },
@@ -492,8 +596,21 @@ const S = {
   library: null,
   libCat: 'all',
   libMode: 'models',
+  libFitFilter: 'all',
   libQuery: '',
   libSelected: null,
+  libInspect: null,
+  libInspectLoading: false,
+  libInspectError: '',
+  libCustomUrl: '',
+  libDestDir: '',
+  libRepoDestDir: '',
+  libShallowClone: true,
+  libLiveResults: null,
+  libLiveLoading: false,
+  libLiveQuery: '',
+  installJobs: [],
+  _doneJobIds: {},
   discovered: [],
   chatHistory: [],
   memItems: [],
@@ -505,6 +622,10 @@ const S = {
   diagNote: '',
   memTab: 'memory',
   localSettings: null,
+  quickModels: null,
+  quickSelIdx: 0,
+  modelLoad: null,
+  modelError: '',
   updatesReport: null,
   updatesPreviews: true,
   updatesChecking: false,
@@ -1136,36 +1257,200 @@ async function connectOpenCode(forcePair=false) {
   }
 }
 
+async function refreshQuickModels() {
+  try {
+    S.quickModels = await api('/api/models/local-quick');
+    if (S.quickSelIdx >= (S.quickModels.models || []).length) S.quickSelIdx = 0;
+    renderRuntimePanel();
+    if ($('lsQuickBanner')) renderLocalSettingsPanel();
+  } catch {}
+}
+
+function _totalVramGb() {
+  const gpus = (S.telemetry && S.telemetry.gpus) || (S.overview && S.overview.telemetry && S.overview.telemetry.gpus) || [];
+  const used = gpus.reduce((a, g) => a + (g.usedMib || 0), 0) / 1024;
+  const total = gpus.reduce((a, g) => a + (g.totalMib || 0), 0) / 1024;
+  return { used, total, count: gpus.length };
+}
+
+function _parseLoadLog(logsData) {
+  const lines = (logsData && Array.isArray(logsData.lines)) ? logsData.lines : [];
+  let lastLine = '';
+  let pct = null;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const s = String(lines[i] || '').trim();
+    if (!s) continue;
+    if (!lastLine) lastLine = s;
+    const mPct = s.match(/(\d{1,3})\s*%/);
+    if (mPct && pct === null) { const v = Number(mPct[1]); if (v >= 0 && v <= 100) pct = v; }
+    const mFrac = s.match(/(\d{1,3})\s*\/\s*(\d{1,3})\s*(?:layers?|tensors?|shards?)/i);
+    if (mFrac && pct === null && Number(mFrac[2]) > 0) {
+      pct = Math.min(99, Math.round((Number(mFrac[1]) / Number(mFrac[2])) * 100));
+    }
+    if (lastLine && pct !== null) break;
+  }
+  return { lastLine, pct };
+}
+
+function _fmtElapsed(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function beginModelTransition(kind, label) {
+  const v = _totalVramGb();
+  S.modelError = '';
+  S.modelLoad = {
+    kind,
+    label: label || 'model',
+    startedAt: Date.now(),
+    startVramGb: v.used,
+    lastLog: kind === 'starting' ? 'Spawning local inference server & loading weights into VRAM...' : 'Stopping local inference server & releasing VRAM...',
+    pct: null,
+  };
+  updateHudBar();
+  renderRuntimePanel();
+}
+
 // 2. MODEL & OPENCODE RUNTIME CONTROL
 function renderRuntimePanel() {
   const body = $('wbody-runtime');
   if (!body) return;
   if ($('deckProfileSel') && document.activeElement === $('deckProfileSel')) return;
+  if ($('deckQuickModelSel') && document.activeElement === $('deckQuickModelSel')) return;
   if (!S.overview) { body.innerHTML = '<div class="muted mono">Initializing control state...</div>'; return; }
   const st = S.overview.state;
   const active = st.active;
   const m = S.overview.model || {};
   const oc = S.overview.opencode || {};
-  const phase = m.state || (m.ready ? 'running' : 'stopped');
+  const serverPhase = m.state || (m.ready ? 'running' : 'stopped');
+  const isLocalStarting = !!(S.modelLoad && S.modelLoad.kind === 'starting' && serverPhase !== 'running' && serverPhase !== 'error' && serverPhase !== 'conflict');
+  const isLocalStopping = !!(S.modelLoad && S.modelLoad.kind === 'stopping' && serverPhase !== 'stopped');
+  const phase = isLocalStarting ? 'starting' : (isLocalStopping ? 'stopping' : serverPhase);
   const managed = (active.model.backend === 'strata') || (['basalt','llamacpp'].includes(active.model.backend) && m.managed !== false);
   const badgeCls = phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'conflict' || phase === 'error' ? 'red' : ''));
 
-  if ($('wled-runtime')) $('wled-runtime').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : 'cyan'));
+  if ($('wled-runtime')) $('wled-runtime').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'error' || phase === 'conflict' ? 'red' : 'cyan')));
   if ($('wsub-runtime')) $('wsub-runtime').textContent = `${active.model.backend.toUpperCase()} · ${phase.toUpperCase()}`;
+
+  const qm = S.quickModels || { models: [], modelRoots: [], needsFolder: false };
+  const qList = qm.models || [];
+  const isPlaceholder = !active.model.modelId || active.model.modelId === 'configure-in-webui' || (!managed && phase !== 'running');
+  const v = _totalVramGb();
+
+  let progressHtml = '';
+  if (phase === 'starting' || phase === 'stopping') {
+    const startedAt = (S.modelLoad && S.modelLoad.startedAt) || Date.now();
+    const elapsed = _fmtElapsed(Date.now() - startedAt);
+    const parsedLog = _parseLoadLog(S.logsData);
+    const logLine = parsedLog.lastLog || (S.modelLoad && S.modelLoad.lastLog) || (phase === 'starting' ? 'Loading model weights into GPU VRAM (first load can take 15–90s)...' : 'Stopping server process...');
+    const pct = parsedLog.pct;
+    const vDelta = (S.modelLoad && S.modelLoad.startVramGb != null) ? Math.max(0, v.used - S.modelLoad.startVramGb) : 0;
+    const vramTxt = v.count ? `VRAM ${v.used.toFixed(1)}/${v.total.toFixed(0)} GB${vDelta >= 0.3 ? ` (+${vDelta.toFixed(1)}G)` : ''}` : 'Probing VRAM...';
+    progressHtml = `
+      <div class="load-box ${phase === 'stopping' ? 'stopping' : ''}">
+        <div class="row between">
+          <span class="mono" style="font-size:11px;font-weight:700;color:${phase === 'stopping' ? 'var(--red)' : 'var(--amber)'};">
+            ● ${phase === 'stopping' ? 'STOPPING MODEL...' : 'LOADING WEIGHTS INTO VRAM...'}
+          </span>
+          <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--text);">${elapsed}${pct != null ? ` · ${pct}%` : ''}</span>
+        </div>
+        <div class="load-track">
+          ${pct != null ? `<div class="load-fill det" style="width:${pct}%"></div>` : `<div class="load-fill indet"></div>`}
+        </div>
+        <div class="row between" style="gap:6px;">
+          <span class="load-log" style="flex:1;" title="${esc(logLine)}">${esc(logLine)}</span>
+          <span class="mono" style="font-size:10.5px;color:var(--cyan);flex-shrink:0;">${esc(vramTxt)}</span>
+        </div>
+      </div>
+    `;
+  } else if (S.modelError || phase === 'error' || phase === 'conflict') {
+    const errText = S.modelError || m.detail || m.message || 'Model could not start. Check executable & weights path in Config.';
+    progressHtml = `
+      <div class="load-box err">
+        <div class="row between" style="margin-bottom:3px;">
+          <span class="mono" style="font-size:11px;font-weight:700;color:var(--red);">MODEL START BLOCKED / ERROR</span>
+          <button class="hud-btn" id="btnDismissModelErr" style="padding:1px 6px;font-size:10px;">Dismiss</button>
+        </div>
+        <div class="mono" style="font-size:11px;color:var(--text);word-break:break-word;">${esc(errText)}</div>
+      </div>
+    `;
+  }
+
+  // Easy 1-click First-Model / Quick Model Picker (always visible when stopped or placeholder)
+  let quickHtml = '';
+  if (phase !== 'running' && phase !== 'starting' && phase !== 'stopping') {
+    if (!qList.length) {
+      quickHtml = `
+        <div class="qpick-box">
+          <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:4px;">FIRST-TIME MODEL SETUP</div>
+          <div class="muted" style="font-size:11.5px;margin-bottom:6px;">
+            ${qm.modelRoots.length ? 'No .basalt, .gguf, or Strata weights found in your folders yet. Add another folder or configure Ollama/LM Studio in Config.' : 'Step 1: Choose the folder containing your .gguf or .basalt model files.'}
+          </div>
+          <div class="row" style="gap:5px;">
+            <button class="hud-btn primary" id="btnDeckAddFolder">+ Add Model Folder</button>
+            <button class="hud-btn" id="btnDeckBrowseLib">Download Models</button>
+            <button class="hud-btn" id="btnDeckOpenLab">Model Lab</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const selIdx = Math.min(S.quickSelIdx || 0, qList.length - 1);
+      const chosen = qList[selIdx];
+      quickHtml = `
+        <div class="qpick-box">
+          <div class="row between" style="margin-bottom:4px;">
+            <span class="mono" style="font-size:10.5px;color:var(--cyan);font-weight:700;">QUICK LOAD LOCAL MODEL (${qList.length} FOUND)</span>
+            <button class="hud-btn" id="btnDeckAddFolder" style="padding:2px 6px;font-size:10px;">+ Folder</button>
+          </div>
+          <div class="row" style="gap:5px;flex-wrap:nowrap;">
+            <select id="deckQuickModelSel" style="flex:1;min-width:0;padding:5px 7px;font-size:11.5px;">
+              ${qList.map((it, idx) => `<option value="${idx}" ${idx === selIdx ? 'selected' : ''}>[${it.backend.toUpperCase()}] ${esc(it.modelId)}${it.sizeGb ? ` (${it.sizeGb} GB)` : ''}</option>`).join('')}
+            </select>
+            <button class="hud-btn primary" id="btnDeckQuickLoad" style="padding:5px 9px;">Load &amp; Start</button>
+          </div>
+          ${chosen && !chosen.hasExecutable ? `
+            <div class="row between" style="margin-top:5px;gap:5px;">
+              <span class="mono" style="font-size:10.5px;color:var(--amber);">Need ${chosen.backend === 'basalt' ? 'basalt-server' : 'llama-server'} binary once:</span>
+              <button class="hud-btn" id="btnDeckPickExe" style="padding:2px 7px;font-size:10.5px;">Browse Server .exe</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+  }
+
+  const activeInstalls = (S.installJobs || []).filter(j => ['queued', 'downloading', 'verifying', 'cloning'].includes(j.phase));
+  const installBannerHtml = activeInstalls.length ? `
+    <div class="load-box" style="border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.07);margin-bottom:6px;">
+      <div class="row between">
+        <span class="mono" style="font-size:10.5px;font-weight:700;color:var(--cyan);">⬇ ${activeInstalls.length === 1 ? esc(activeInstalls[0].displayName) : `${activeInstalls.length} ACTIVE DOWNLOADS`}</span>
+        <span class="mono" style="font-size:10.5px;color:var(--emerald);">${Number(activeInstalls[0].pct || 0).toFixed(0)}%</span>
+      </div>
+      <div class="load-track"><div class="load-fill det" style="width:${Math.max(4, Number(activeInstalls[0].pct || 0))}%"></div></div>
+      <div class="row between"><span class="load-log">${esc(activeInstalls[0].detail || '')}</span><button class="hud-btn" id="btnDeckOpenDownloads" style="padding:1px 6px;font-size:10px;">View</button></div>
+    </div>
+  ` : '';
 
   const mcpCount = (oc.mcpServers || []).length;
   body.innerHTML = `
     <div class="sub-card">
       <div class="row between" style="margin-bottom:4px;">
-        <span class="mono" style="font-size:13px;font-weight:700;">${esc(active.model.modelId)}</span>
+        <span class="mono" style="font-size:13px;font-weight:700;word-break:break-word;">${esc(active.model.modelId)}</span>
         <span class="badge ${badgeCls}">${esc(phase)}</span>
       </div>
       <div class="row" style="margin-bottom:6px;">
-        <button class="hud-btn primary" id="btnDeckStart" ${!(managed && m.canStart) ? 'disabled' : ''}>${phase === 'running' ? 'Running' : (phase === 'starting' ? 'Starting...' : 'Start Model')}</button>
-        <button class="hud-btn danger" id="btnDeckStop" ${!(managed && m.canStop) ? 'disabled' : ''}>Stop Model</button>
-        <button class="hud-btn" data-dock-panel="models_cfg" data-dock-zone="main">Config</button>
-        <select id="deckProfileSel" style="flex:1;min-width:115px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <button class="hud-btn primary" id="btnDeckStart" ${!(managed && m.canStart) || phase === 'starting' ? 'disabled' : ''}>${phase === 'running' ? 'Running' : (phase === 'starting' ? 'Loading...' : 'Start Model')}</button>
+        <button class="hud-btn danger" id="btnDeckStop" ${!(managed && m.canStop) || phase === 'stopping' ? 'disabled' : ''}>Stop Model</button>
+        <button class="hud-btn ${isPlaceholder ? 'active' : ''}" data-dock-panel="models_cfg" data-dock-zone="main">Config</button>
+        <select id="deckProfileSel" style="flex:1;min-width:110px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       </div>
+      ${progressHtml}
+      ${installBannerHtml}
+      ${quickHtml}
+      ${(!managed && phase === 'stopped' && !qList.length) ? `<div class="muted mono" style="font-size:10.5px;margin-bottom:5px;">External backend (${esc(active.model.backend)}): start in its own app or add a local folder above.</div>` : ''}
       <div class="row between" style="padding-top:5px;border-top:1px solid var(--line);">
         <span class="mono muted" style="font-size:11px;">OPENCODE · <strong style="color:var(--emerald);">${mcpCount} MCP${mcpCount===1?'':'s'}${oc.hasH3Mcp ? ' + H3' : ''}</strong></span>
         <div class="row" style="gap:4px;">
@@ -1175,18 +1460,99 @@ function renderRuntimePanel() {
     </div>
   `;
 
+  if ($('btnDismissModelErr')) $('btnDismissModelErr').addEventListener('click', () => { S.modelError = ''; renderRuntimePanel(); });
+  if ($('btnDeckOpenLab')) $('btnDeckOpenLab').addEventListener('click', () => applyPreset('lab'));
+  if ($('btnDeckBrowseLib')) $('btnDeckBrowseLib').addEventListener('click', () => { S.libMode = 'models'; S.libFitFilter = 'fits'; applyPreset('lab'); });
+  if ($('btnDeckOpenDownloads')) $('btnDeckOpenDownloads').addEventListener('click', () => openInstallQueueModal());
+  if ($('btnDeckAddFolder')) $('btnDeckAddFolder').addEventListener('click', async () => {
+    try {
+      const p = await browsePath('folder', 'all', 'Select your local models folder (.gguf / .basalt)');
+      if (!p) return;
+      const cfg = await ensureLocalSettings();
+      const roots = (cfg && cfg.modelRoots) ? cfg.modelRoots : [];
+      S.localSettings = await api('/api/settings/save', 'POST', { modelRoots: [...roots, p] });
+      toast('Added model folder: ' + p);
+      await refreshQuickModels();
+      renderLocalSettingsPanel();
+      renderModelsCfgPanel();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  if ($('deckQuickModelSel')) $('deckQuickModelSel').addEventListener('change', (e) => {
+    S.quickSelIdx = Number(e.target.value) || 0;
+    renderRuntimePanel();
+  });
+  if ($('btnDeckPickExe')) $('btnDeckPickExe').addEventListener('click', async () => {
+    const chosen = qList[Math.min(S.quickSelIdx || 0, qList.length - 1)];
+    if (!chosen) return;
+    try {
+      const p = await browsePath('file', 'exe', `Select ${chosen.backend === 'basalt' ? 'basalt-server' : 'llama-server'} executable`);
+      if (!p) return;
+      const payload = chosen.backend === 'basalt' ? { basaltExecutable: p } : { llamaServerExecutable: p };
+      S.localSettings = await api('/api/settings/save', 'POST', payload);
+      toast('Saved server executable: ' + p);
+      await refreshQuickModels();
+      renderLocalSettingsPanel();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  if ($('btnDeckQuickLoad')) $('btnDeckQuickLoad').addEventListener('click', async () => {
+    const chosen = qList[Math.min(S.quickSelIdx || 0, qList.length - 1)];
+    if (!chosen) return;
+    try {
+      let exe = chosen.executablePath || '';
+      if (!chosen.hasExecutable && (chosen.backend === 'basalt' || chosen.backend === 'llamacpp')) {
+        const picked = await browsePath('file', 'exe', `Select ${chosen.backend === 'basalt' ? 'basalt-server' : 'llama-server'} executable to run ${chosen.modelId}`);
+        if (!picked) { toast('Select a server executable to launch this model.', 'err'); return; }
+        exe = picked;
+      }
+      beginModelTransition('starting', chosen.modelId);
+      const r = await api('/api/model/quick-load', 'POST', { ...chosen, executablePath: exe, autoStart: true });
+      if (r.needsExecutable) {
+        S.modelLoad = null;
+        S.modelError = r.message || 'Select the server executable first.';
+        toast(S.modelError, 'err');
+      } else {
+        toast(r.message || `Loading ${chosen.modelId}...`);
+      }
+      await refreshQuickModels();
+      refreshOverview(true);
+    } catch (err) {
+      S.modelLoad = null;
+      S.modelError = err.message;
+      toast(err.message, 'err');
+      refreshOverview(true);
+    }
+  });
+
   $('btnOcSyncDeck').addEventListener('click', syncAgents);
   $('deckProfileSel').addEventListener('change', async (e) => {
     try { await api('/api/profile/switch', 'POST', { id: e.target.value }); toast('Profile switched.'); refreshOverview(true); }
     catch (err) { toast(err.message, 'err'); }
   });
   $('btnDeckStart').addEventListener('click', async () => {
-    try { $('btnDeckStart').disabled = true; const r = await api('/api/model/start', 'POST', {}); toast(r.message || 'Model starting...'); refreshOverview(true); }
-    catch (err) { toast(err.message, 'err'); refreshOverview(true); }
+    try {
+      beginModelTransition('starting', active.model.modelId);
+      const r = await api('/api/model/start', 'POST', {});
+      toast(r.message || 'Model loading into VRAM...');
+      refreshOverview(true);
+    } catch (err) {
+      S.modelLoad = null;
+      S.modelError = err.message;
+      toast(err.message, 'err');
+      refreshOverview(true);
+    }
   });
   $('btnDeckStop').addEventListener('click', async () => {
-    try { $('btnDeckStop').disabled = true; const r = await api('/api/model/stop', 'POST', {}); toast(r.message || 'Model stopped.'); refreshOverview(true); }
-    catch (err) { toast(err.message, 'err'); refreshOverview(true); }
+    try {
+      beginModelTransition('stopping', active.model.modelId);
+      const r = await api('/api/model/stop', 'POST', {});
+      toast(r.message || 'Model stopped.');
+      refreshOverview(true);
+    } catch (err) {
+      S.modelLoad = null;
+      S.modelError = err.message;
+      toast(err.message, 'err');
+      refreshOverview(true);
+    }
   });
 }
 
@@ -1521,7 +1887,8 @@ async function renderModelsCfgPanel() {
     <div class="row" style="margin-bottom:8px;">
       <label class="row" style="gap:4px;"><input type="checkbox" id="mcPeer" style="width:auto;" ${m.peerExclusive?'checked':''}><span class="mono" style="font-size:10.5px;">Peer Exclusive</span></label>
       <label class="row" style="gap:4px;"><input type="checkbox" id="mcVis" style="width:auto;" ${m.vision?'checked':''}><span class="mono" style="font-size:10.5px;">Vision</span></label>
-      <button class="hud-btn primary" id="btnMcSave" style="margin-left:auto;">Save Profile</button>
+      <button class="hud-btn primary" id="btnMcSaveStart" style="margin-left:auto;">Save &amp; Start</button>
+      <button class="hud-btn" id="btnMcSave">Save Profile</button>
       <button class="hud-btn" id="btnMcScan">Scan Local &amp; Live</button>
     </div>
     <div id="mcDiscList"></div>
@@ -1600,7 +1967,7 @@ async function renderModelsCfgPanel() {
     scan();
   });
   $('btnMcScan').addEventListener('click', scan);
-  $('btnMcSave').addEventListener('click', async () => {
+  const saveModelForm = async (andStart = false) => {
     try {
       const st = S.overview.state;
       const profile = JSON.parse(JSON.stringify(st.active));
@@ -1619,34 +1986,738 @@ async function renderModelsCfgPanel() {
       if (nb === 'basalt') { pm.gpuMode = $('mcGpuMode').value; pm.gpuDevice = Number($('mcGpuIdx').value)||0; pm.peerReserveMib = Number($('mcRes').value)||128; pm.peerExclusive = $('mcPeer').checked; }
       else if (nb === 'llamacpp') { pm.splitMode = $('mcGpuMode').value; pm.mainGpu = Number($('mcGpuIdx').value)||0; pm.tensorSplit = $('mcRes').value.trim(); }
       await api('/api/profile/save', 'POST', { profile, revision: st.revision, saveAsNew: false });
-      toast('Saved model profile!');
+      if (andStart && ['basalt','llamacpp','strata'].includes(nb)) {
+        beginModelTransition('starting', pm.modelId);
+        const r = await api('/api/model/start', 'POST', {});
+        toast(r.message || `Saved & loading ${pm.modelId}...`);
+      } else {
+        toast('Saved model profile!');
+      }
+      refreshQuickModels();
       refreshOverview(true);
-    } catch (e) { toast(e.message, 'err'); }
-  });
+    } catch (e) {
+      if (andStart) { S.modelLoad = null; S.modelError = e.message; }
+      toast(e.message, 'err');
+      refreshOverview(true);
+    }
+  };
+  $('btnMcSave').addEventListener('click', () => saveModelForm(false));
+  if ($('btnMcSaveStart')) $('btnMcSaveStart').addEventListener('click', () => saveModelForm(true));
   scan();
 }
 
-// 10. MODEL LIBRARY (130+ MODELS)
+// ============================================================================
+// MODAL DIALOG ENGINE + DOWNLOADS / CLONE QUEUE + MODEL & REPO LIBRARY
+// ============================================================================
+S.modal = null;
+
+function closeAwxModal() {
+  S.modal = null;
+  const ov = $('awxModalOverlay');
+  if (ov) ov.classList.remove('open');
+}
+
+if ($('awxModalClose')) $('awxModalClose').addEventListener('click', closeAwxModal);
+if ($('awxModalOverlay')) $('awxModalOverlay').addEventListener('click', (e) => {
+  if (e.target === $('awxModalOverlay')) closeAwxModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.modal) closeAwxModal();
+});
+if ($('btnHudDownloads')) $('btnHudDownloads').addEventListener('click', () => openInstallQueueModal());
+
+function _fitBadgeHtml(fit, includeEst=false) {
+  if (!fit || !fit.tier || fit.tier === 'unknown') return '';
+  const cls = fit.tier === 'fits_vram' ? 'fit-badge-vram'
+    : (fit.tier === 'tight_vram' ? 'fit-badge-tight'
+      : (fit.tier === 'fits_offload' ? 'fit-badge-offload' : 'fit-badge-heavy'));
+  const est = (includeEst && fit.estGb != null) ? ` ~${fit.estGb}G` : '';
+  return `<span class="badge ${cls}" title="${esc(fit.note || '')}">${esc(fit.badge || fit.tier)}${est}</span>`;
+}
+
+function _fmtCount(n) {
+  const v = Number(n || 0);
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(v);
+}
+
+function _fmtEta(sec) {
+  const s = Number(sec || 0);
+  if (!s || s < 1) return '';
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+async function _defaultModelDestDir() {
+  if (S.libDestDir) return S.libDestDir;
+  const cfg = await ensureLocalSettings();
+  const roots = (cfg && cfg.modelRoots) ? cfg.modelRoots : [];
+  if (roots.length) S.libDestDir = roots[0];
+  return S.libDestDir || '';
+}
+
+async function _defaultRepoDestDir() {
+  if (S.libRepoDestDir) return S.libRepoDestDir;
+  const cfg = await ensureLocalSettings();
+  if (cfg && cfg.workspaceRoot) S.libRepoDestDir = cfg.workspaceRoot;
+  else if (cfg && cfg.modelRoots && cfg.modelRoots.length) S.libRepoDestDir = cfg.modelRoots[0];
+  return S.libRepoDestDir || '';
+}
+
+function _updateHudDownloadsBtn() {
+  const btn = $('btnHudDownloads');
+  if (!btn) return;
+  const jobs = S.installJobs || [];
+  const active = jobs.filter(j => ['queued', 'downloading', 'verifying', 'cloning'].includes(j.phase));
+  if (active.length) {
+    const pct = Math.round(Number(active[0].pct || 0));
+    btn.textContent = `⬇ ${active.length} (${pct}%)`;
+    btn.classList.add('active');
+  } else if (jobs.length) {
+    btn.textContent = `⬇ Queue (${jobs.length})`;
+    btn.classList.remove('active');
+  } else {
+    btn.textContent = '⬇ Install';
+    btn.classList.remove('active');
+  }
+}
+
+function _renderJobCardsHtml(jobs) {
+  if (!jobs || !jobs.length) {
+    return '<div class="muted mono" style="font-size:12px;padding:12px 0;">No downloads or clones yet. Open any model or GitHub repo to install, or paste any custom URL.</div>';
+  }
+  return jobs.map(j => {
+    const active = ['queued', 'downloading', 'verifying', 'cloning', 'cancelling'].includes(j.phase);
+    const done = j.phase === 'completed';
+    const err = j.phase === 'error';
+    const cancelled = j.phase === 'cancelled';
+    const cardCls = done ? 'done' : (err ? 'err' : (cancelled ? 'cancel' : ''));
+    const bCls = done ? 'green' : (err ? 'red' : (active ? 'amber' : ''));
+    const pct = Math.min(100, Math.max(0, Number(j.pct || 0)));
+    const eta = active && j.etaSec ? ` · ETA ${_fmtEta(j.etaSec)}` : '';
+    return `
+      <div class="job-card ${cardCls}">
+        <div class="row between" style="gap:8px;margin-bottom:5px;">
+          <div style="min-width:0;flex:1;">
+            <strong class="mono" style="font-size:12.5px;word-break:break-word;">${esc(j.displayName || j.repo)}</strong>
+            <div class="mono muted" style="font-size:11px;">${j.kind === 'github_repo' ? 'GITHUB REPO' : 'HUGGING FACE'} · ${esc(j.repo)}</div>
+          </div>
+          <div class="row" style="gap:5px;flex-shrink:0;">
+            <span class="badge ${bCls}">${esc(String(j.phase || '').toUpperCase())}${active ? ` ${pct.toFixed(0)}%` : ''}</span>
+            ${active ? `<button class="hud-btn danger" data-cancel-job="${esc(j.id)}" style="padding:2px 7px;font-size:11px;">Cancel</button>` : ''}
+            ${done && j.readyToLoad ? `<button class="hud-btn primary" data-load-job="${esc(j.id)}" style="padding:3px 9px;font-size:11.5px;">Load &amp; Start</button>` : ''}
+          </div>
+        </div>
+        ${active ? `
+          <div class="load-track" style="margin:5px 0;">
+            ${j.phase === 'verifying'
+              ? `<div class="load-fill det" style="width:${Math.max(5, Number(j.verifyPct || 0))}%"></div>`
+              : (pct > 0 ? `<div class="load-fill det" style="width:${pct}%"></div>` : '<div class="load-fill indet"></div>')}
+          </div>
+        ` : ''}
+        <div class="mono" style="font-size:11.5px;color:${err ? 'var(--red)' : (done ? 'var(--emerald)' : 'var(--cyan)')};word-break:break-word;">
+          ${esc(j.detail || '')}${esc(eta)}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function _bindJobActions(container) {
+  if (!container) return;
+  container.querySelectorAll('[data-cancel-job]').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      await api('/api/install/cancel', 'POST', { id: btn.dataset.cancelJob });
+      toast('Cancelling transfer...');
+      await pollInstallJobs(true);
+    } catch (e) { toast(e.message, 'err'); }
+  }));
+  container.querySelectorAll('[data-load-job]').forEach(btn => btn.addEventListener('click', async () => {
+    const job = (S.installJobs || []).find(x => x.id === btn.dataset.loadJob);
+    if (!job || !job.finalPath) return;
+    const stem = (job.displayName || '').replace(/\.(gguf|basalt)$/i, '') || job.repo;
+    const bk = job.backend || (job.finalPath.toLowerCase().endsWith('.basalt') ? 'basalt' : 'llamacpp');
+    beginModelTransition('starting', stem);
+    closeAwxModal();
+    try {
+      const r = await api('/api/model/quick-load', 'POST', {
+        backend: bk,
+        modelId: stem,
+        modelPath: job.finalPath,
+        autoStart: true,
+      });
+      if (r.needsExecutable) {
+        S.modelLoad = null;
+        S.modelError = r.message || `Select your ${bk} server executable in Config / Settings.`;
+        toast(S.modelError, 'err');
+        applyPreset('lab');
+      } else {
+        toast(r.message || `Loading ${stem}...`);
+        applyPreset('vibe');
+      }
+      await refreshQuickModels();
+      await refreshOverview(true);
+    } catch (e) {
+      S.modelLoad = null;
+      S.modelError = e.message;
+      toast(e.message, 'err');
+      refreshOverview(true);
+    }
+  }));
+}
+
+async function pollInstallJobs(force=false) {
+  if (!force && document.visibilityState !== 'visible') return;
+  const hadActive = (S.installJobs || []).some(j => ['queued', 'downloading', 'verifying', 'cloning', 'cancelling'].includes(j.phase));
+  if (!force && !hadActive && !(S.modal && (S.modal.kind === 'queue' || S.modal.kind === 'model' || S.modal.kind === 'github'))) return;
+  try {
+    const res = await api('/api/install/jobs');
+    const jobs = res.jobs || [];
+    S.installJobs = jobs;
+    let newlyCompleted = false;
+    for (const j of jobs) {
+      if (j.phase === 'completed' && !S._doneJobIds[j.id]) {
+        S._doneJobIds[j.id] = true;
+        if (!force) {
+          newlyCompleted = true;
+          toast(j.kind === 'github_repo' ? `Cloned ${j.repo}!` : `Verified & installed ${j.displayName}!`);
+        }
+      }
+    }
+    if (newlyCompleted) {
+      refreshQuickModels();
+      S.localSettings = null;
+    }
+    _updateHudDownloadsBtn();
+    const jobsEl = $('awxModalJobsHost');
+    if (jobsEl && S.modal) {
+      const filtered = S.modal.kind === 'queue'
+        ? jobs
+        : jobs.filter(j => j.repo && S.modal.repoId && j.repo.toLowerCase() === S.modal.repoId.toLowerCase());
+      jobsEl.innerHTML = (S.modal.kind === 'queue' || filtered.length)
+        ? `<div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin:10px 0 6px;">ACTIVE &amp; RECENT TRANSFERS (${filtered.length})</div>` + _renderJobCardsHtml(filtered)
+        : '';
+      _bindJobActions(jobsEl);
+    }
+    if ($('mlJobsInline')) {
+      const activeOnly = jobs.filter(j => ['queued', 'downloading', 'verifying', 'cloning'].includes(j.phase));
+      $('mlJobsInline').innerHTML = activeOnly.length ? _renderJobCardsHtml(activeOnly) : '';
+      _bindJobActions($('mlJobsInline'));
+    }
+    if ($('wbody-runtime') && (hadActive || jobs.some(j => ['queued', 'downloading', 'verifying', 'cloning'].includes(j.phase)))) {
+      renderRuntimePanel();
+    }
+  } catch {}
+}
+
+async function openInstallQueueModal() {
+  S.modal = { kind: 'queue' };
+  $('awxModalTitle').textContent = 'DOWNLOADS, MODEL INSTALLER & GITHUB CLONES';
+  $('awxModalLed').className = 'led cyan';
+  $('awxModalOverlay').classList.add('open');
+  $('awxModalBody').innerHTML = `
+    <div class="custom-url-bar" style="margin-bottom:10px;">
+      <input id="modQuickUrl" value="${esc(S.libCustomUrl)}" placeholder="Paste ANY Hugging Face repo/URL or GitHub URL (e.g. unsloth/Qwen4-35B-A3B-GGUF or ggml-org/llama.cpp)" style="flex:1;">
+      <button class="hud-btn primary" id="btnModQuickInspect">Inspect / Clone</button>
+    </div>
+    <div id="awxModalJobsHost"><div class="muted mono">Loading transfers...</div></div>
+  `;
+  $('awxModalFoot').innerHTML = `
+    <span class="mono muted" style="font-size:11.5px;">Model weights stage as .part and verify SHA-256 before final install.</span>
+    <button class="hud-btn" id="btnModFootClose">Close</button>
+  `;
+  $('btnModFootClose').addEventListener('click', closeAwxModal);
+  const go = () => {
+    const v = ($('modQuickUrl').value || '').trim();
+    if (!v) { toast('Paste a Hugging Face or GitHub repo/URL first.', 'err'); return; }
+    S.libCustomUrl = v;
+    _openByAutoUrl(v);
+  };
+  $('btnModQuickInspect').addEventListener('click', go);
+  $('modQuickUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  await pollInstallJobs(true);
+}
+
+function openCustomUrlModal(initial='') {
+  S.modal = { kind: 'custom' };
+  $('awxModalTitle').textContent = 'INSTALL ANY HUGGING FACE MODEL OR GITHUB REPO';
+  $('awxModalLed').className = 'led green';
+  $('awxModalOverlay').classList.add('open');
+  $('awxModalBody').innerHTML = `
+    <div class="muted" style="font-size:13px;margin-bottom:10px;line-height:1.45;">
+      No catalog limits — paste any <strong>Hugging Face</strong> repo ID, full model/GGUF URL, or <strong>GitHub</strong> repository URL to inspect quantization files against your detected GPU VRAM, download with SHA-256 verification, or clone straight into a local folder.
+    </div>
+    <div class="row" style="gap:6px;margin-bottom:10px;">
+      <input id="customAnyInput" value="${esc(initial || S.libCustomUrl)}" placeholder="https://huggingface.co/owner/model-GGUF  OR  https://github.com/owner/repo" style="flex:1;">
+      <button class="hud-btn primary" id="btnCustomAnyGo">Inspect / Clone</button>
+    </div>
+    <div class="sub-card">
+      <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px;">QUICK EXAMPLES</div>
+      <div class="pills">
+        <button class="pill" data-cpreset="unsloth/Qwen4-35B-A3B-GGUF">HF: unsloth/Qwen4-35B-A3B-GGUF</button>
+        <button class="pill" data-cpreset="unsloth/gemma-4-12b-it-GGUF">HF: unsloth/gemma-4-12b-it-GGUF</button>
+        <button class="pill" data-cpreset="AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF">HF: Muse-Glimmer-1.5-30B-GGUF</button>
+        <button class="pill" data-cpreset="https://github.com/ggml-org/llama.cpp">GH: ggml-org/llama.cpp</button>
+        <button class="pill" data-cpreset="https://github.com/Comfy-Org/ComfyUI">GH: Comfy-Org/ComfyUI</button>
+      </div>
+    </div>
+  `;
+  $('awxModalFoot').innerHTML = `
+    <span class="mono muted" style="font-size:11.5px;">Supports owner/repo, huggingface.co/.../blob/main/file.gguf, and github.com/owner/repo.</span>
+    <button class="hud-btn" id="btnCustomAnyClose">Close</button>
+  `;
+  $('btnCustomAnyClose').addEventListener('click', closeAwxModal);
+  const run = () => {
+    const val = ($('customAnyInput').value || '').trim();
+    if (!val) { toast('Paste a Hugging Face or GitHub link first.', 'err'); return; }
+    S.libCustomUrl = val;
+    _openByAutoUrl(val);
+  };
+  $('btnCustomAnyGo').addEventListener('click', run);
+  $('customAnyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  $('awxModalBody').querySelectorAll('[data-cpreset]').forEach(b => b.addEventListener('click', () => {
+    $('customAnyInput').value = b.dataset.cpreset;
+    run();
+  }));
+  setTimeout(() => $('customAnyInput')?.focus(), 40);
+}
+
+function _openByAutoUrl(raw) {
+  const s = String(raw || '').trim();
+  if (/github\.com\//i.test(s) || (S.libMode === 'repos' && !/huggingface\.co|hf\.co/i.test(s))) {
+    const clean = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+    const parts = clean.split('/');
+    if (parts.length >= 2) {
+      openGitHubCloneModal({
+        id: `${parts[0]}/${parts[1]}`,
+        name: parts[1],
+        owner: parts[0],
+        source: `https://github.com/${parts[0]}/${parts[1]}`,
+        summary: 'Custom GitHub repository selected by URL.',
+        category: 'custom',
+      });
+      return;
+    }
+  }
+  openModelDownloadModal({ id: s, summary: '', source: s.startsWith('http') ? s : `https://huggingface.co/${s}` }, s);
+}
+
+async function openModelDownloadModal(entry, inspectTarget=null) {
+  const repoQuery = inspectTarget || entry.id || entry.source || '';
+  const org = (entry.id && entry.id.includes('/')) ? entry.id.split('/')[0] : (entry.creator || 'AI');
+  S.modal = { kind: 'model', repoId: entry.id || repoQuery, entry };
+  $('awxModalTitle').textContent = `MODEL INSPECTOR & INSTALLER · ${entry.id || repoQuery}`;
+  $('awxModalLed').className = 'led green';
+  $('awxModalOverlay').classList.add('open');
+
+  const dest = await _defaultModelDestDir();
+  const cfg = await ensureLocalSettings();
+  const roots = (cfg && cfg.modelRoots) ? cfg.modelRoots : [];
+  const hw = (S.library && S.library.hardware) || null;
+
+  $('awxModalBody').innerHTML = `
+    <div class="sub-card" style="margin-bottom:10px;">
+      <div class="row" style="align-items:flex-start;gap:12px;">
+        <img class="lib-thumb lg" src="/api/org-avatar/${encodeURIComponent(org)}" alt="${esc(org)}">
+        <div style="flex:1;min-width:0;">
+          <div class="row between" style="gap:8px;">
+            <strong class="mono" style="font-size:14.5px;word-break:break-word;">${esc(entry.id || repoQuery)}</strong>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              ${_fitBadgeHtml(entry.fit, true)}
+              ${entry.license ? `<span class="badge">${esc(entry.license)}</span>` : ''}
+            </div>
+          </div>
+          ${entry.summary ? `<div class="muted" style="font-size:12.5px;margin:5px 0;line-height:1.4;">${esc(entry.summary)}</div>` : ''}
+          <div class="mono" style="font-size:11.5px;color:var(--cyan);">
+            ${esc(entry.parameters || '')}${entry.context ? ` · ${esc(entry.context)}` : ''}${entry.fit && entry.fit.note ? ` · ${esc(entry.fit.note)}` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub-card" style="margin-bottom:10px;border-color:rgba(34,211,238,.35);">
+      <div class="row between" style="margin-bottom:5px;">
+        <span class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;">INSTALL DESTINATION FOLDER</span>
+        ${hw ? `<span class="mono muted" style="font-size:11px;">DETECTED: ${esc(hw.label)}</span>` : ''}
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap;">
+        <input id="modDestDir" value="${esc(dest)}" placeholder="Choose folder (e.g. F:\\AI-Models or /mnt/models)" style="flex:1;">
+        <button class="hud-btn" id="btnModBrowseDest">Browse Folder</button>
+      </div>
+      ${roots.length > 1 ? `
+        <div class="pills" style="margin:6px 0 0;">
+          ${roots.map(r => `<button class="pill ${r === dest ? 'active' : ''}" data-pick-root="${esc(r)}">${esc(r)}</button>`).join('')}
+        </div>
+      ` : ''}
+    </div>
+
+    <div id="modInspectArea">
+      <div class="load-box" style="margin-bottom:8px;">
+        <div class="mono" style="font-size:12px;color:var(--cyan);">Inspecting Hugging Face files &amp; SHA-256 hashes for ${esc(repoQuery)}...</div>
+        <div class="load-track"><div class="load-fill indet"></div></div>
+      </div>
+    </div>
+
+    <div id="awxModalJobsHost"></div>
+  `;
+  $('awxModalFoot').innerHTML = `
+    <div class="row" style="gap:6px;">
+      ${entry.source ? `<a class="hud-btn" href="${esc(entry.source)}" target="_blank" rel="noopener">Hugging Face &#8599;</a>` : ''}
+      ${entry.detailsUrl ? `<a class="hud-btn" href="${esc(entry.detailsUrl)}" target="_blank" rel="noopener">Model Guide &#8599;</a>` : ''}
+      <button class="hud-btn" id="btnModOpenQueue">View All Transfers</button>
+    </div>
+    <button class="hud-btn" id="btnModClose2">Close</button>
+  `;
+  $('btnModClose2').addEventListener('click', closeAwxModal);
+  $('btnModOpenQueue').addEventListener('click', () => openInstallQueueModal());
+  $('modDestDir').addEventListener('input', (e) => { S.libDestDir = e.target.value.trim(); });
+  $('btnModBrowseDest').addEventListener('click', async () => {
+    try {
+      const p = await browsePath('folder', 'all', 'Select destination folder for model downloads');
+      if (p) { S.libDestDir = p; $('modDestDir').value = p; }
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $('awxModalBody').querySelectorAll('[data-pick-root]').forEach(b => b.addEventListener('click', () => {
+    S.libDestDir = b.dataset.pickRoot;
+    $('modDestDir').value = b.dataset.pickRoot;
+    $('awxModalBody').querySelectorAll('[data-pick-root]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+
+  await pollInstallJobs(true);
+
+  try {
+    const info = await api('/api/install/hf-inspect', 'POST', { repo: repoQuery, includeCompanions: true });
+    if (!S.modal || S.modal.kind !== 'model') return;
+    S.modal.repoId = info.repo;
+    $('awxModalTitle').textContent = `MODEL INSPECTOR & INSTALLER · ${info.repo}`;
+    const area = $('modInspectArea');
+    if (!area) return;
+
+    const renderFileRow = (f, idx, group) => {
+      const fBadge = _fitBadgeHtml({ tier: f.fitTier, badge: f.fitBadge });
+      return `
+        <div class="file-row ${f.recommended ? 'rec' : (f.highlighted ? 'hi' : '')}">
+          <div style="min-width:0;flex:1;">
+            <div class="row" style="gap:5px;">
+              <strong class="mono" style="font-size:12px;word-break:break-all;">${esc(f.name)}</strong>
+              ${f.recommended ? '<span class="badge green">★ BEST FIT</span>' : ''}
+              ${f.highlighted ? '<span class="badge">PASTED FILE</span>' : ''}
+            </div>
+            <div class="mono muted" style="font-size:11px;margin-top:2px;">
+              ${f.sizeGb.toFixed(2)} GB${f.sha256 ? ` · SHA-256 ${esc(f.sha256.slice(0, 10))}...` : ''}
+            </div>
+          </div>
+          <div class="row" style="gap:6px;flex-shrink:0;">
+            ${fBadge}
+            <button class="hud-btn ${f.recommended ? 'primary' : ''}" data-dl-group="${group}" data-dl-idx="${idx}" style="padding:4px 10px;">Download</button>
+          </div>
+        </div>
+      `;
+    };
+
+    const wf = info.weightFiles || [];
+    const mm = info.mmprojFiles || [];
+    const comps = info.companionRepos || [];
+    const oth = info.otherFiles || [];
+
+    area.innerHTML = `
+      ${info.gated ? `<div class="load-box err" style="margin-bottom:8px;"><div class="mono" style="font-size:11.5px;color:var(--amber);">Gated repository on Hugging Face — you may need to accept terms on Hugging Face or choose an ungated GGUF mirror below.</div></div>` : ''}
+      ${wf.length ? `
+        <div class="row between" style="margin-bottom:5px;">
+          <span class="mono" style="font-size:11.5px;color:var(--emerald);font-weight:700;">READY-TO-RUN QUANTIZATIONS (${wf.length}) · BEST FIT FOR ${esc(info.hardware.label)}</span>
+        </div>
+        <div style="margin-bottom:10px;">${wf.map((f, i) => renderFileRow(f, i, 'w')).join('')}</div>
+      ` : `
+        <div class="sub-card" style="margin-bottom:10px;border-color:rgba(245,158,11,.4);">
+          <div class="mono" style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:4px;">BASE MODEL REPO (NO .GGUF / .BASALT FILES DIRECTLY HERE)</div>
+          <div class="muted" style="font-size:12px;">Pick one of the ready-to-download GGUF / Basalt quantizations below, or expand raw safetensors files underneath.</div>
+        </div>
+      `}
+      ${mm.length ? `
+        <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin:8px 0 5px;">OPTIONAL VISION PROJECTOR (MMPROJ · ${mm.length})</div>
+        <div style="margin-bottom:10px;">${mm.map((f, i) => renderFileRow(f, i, 'm')).join('')}</div>
+      ` : ''}
+      ${comps.length ? `
+        <div class="mono" style="font-size:11.5px;color:var(--emerald);font-weight:700;margin:8px 0 6px;">READY-TO-DOWNLOAD GGUF REPOS FOR THIS MODEL (${comps.length})</div>
+        <div style="display:grid;gap:5px;margin-bottom:10px;">
+          ${comps.map(c => `
+            <div class="file-row">
+              <div class="row" style="gap:8px;min-width:0;flex:1;">
+                <img class="lib-thumb" style="width:28px;height:28px;min-width:28px;" src="/api/org-avatar/${encodeURIComponent(c.author)}" alt="${esc(c.author)}">
+                <div style="min-width:0;">
+                  <strong class="mono" style="font-size:12px;word-break:break-word;">${esc(c.id)}</strong>
+                  <div class="mono muted" style="font-size:10.5px;">${_fmtCount(c.downloads)} downloads · ${_fmtCount(c.likes)} likes</div>
+                </div>
+              </div>
+              <button class="hud-btn primary" data-open-comp="${esc(c.id)}" style="padding:4px 10px;">Inspect Quants &rarr;</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${oth.length ? `
+        <details style="margin-top:6px;">
+          <summary class="mono muted" style="font-size:11.5px;cursor:pointer;">Raw Safetensors / Other Weight Files (${info.otherFileCount})</summary>
+          <div style="margin-top:6px;">${oth.map((f, i) => renderFileRow(f, i, 'o')).join('')}</div>
+        </details>
+      ` : ''}
+    `;
+
+    area.querySelectorAll('[data-open-comp]').forEach(btn => btn.addEventListener('click', () => {
+      openModelDownloadModal({ id: btn.dataset.openComp, source: `https://huggingface.co/${btn.dataset.openComp}`, summary: `GGUF quantization repository for ${entry.id}` }, btn.dataset.openComp);
+    }));
+
+    area.querySelectorAll('[data-dl-group]').forEach(btn => btn.addEventListener('click', async () => {
+      const grp = btn.dataset.dlGroup;
+      const idx = Number(btn.dataset.dlIdx);
+      const list = grp === 'w' ? wf : (grp === 'm' ? mm : oth);
+      const fileObj = list[idx];
+      if (!fileObj) return;
+      const destVal = ($('modDestDir') ? $('modDestDir').value.trim() : '') || S.libDestDir;
+      if (!destVal) {
+        toast('Choose a destination folder first (click Browse Folder).', 'err');
+        return;
+      }
+      S.libDestDir = destVal;
+      btn.disabled = true;
+      btn.textContent = 'Starting...';
+      try {
+        await api('/api/install/download', 'POST', {
+          repo: info.repo,
+          filename: fileObj.path,
+          destDir: destVal,
+          revision: info.revision || 'main',
+          expectedSize: fileObj.sizeBytes,
+          expectedSha256: fileObj.sha256,
+        });
+        toast(`Downloading ${fileObj.name} to ${destVal}`);
+        btn.textContent = 'Queued ✓';
+        await pollInstallJobs(true);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Download';
+        toast(e.message, 'err');
+      }
+    }));
+    await pollInstallJobs(true);
+  } catch (e) {
+    const area = $('modInspectArea');
+    if (area) area.innerHTML = `<div class="load-box err"><div class="mono" style="font-size:12px;color:var(--red);">${esc(e.message)}</div></div>`;
+  }
+}
+
+async function openGitHubCloneModal(repo) {
+  const owner = repo.owner || (repo.id && repo.id.includes('/') ? repo.id.split('/')[0] : 'GH');
+  S.modal = { kind: 'github', repoId: repo.id, repo };
+  $('awxModalTitle').textContent = `GITHUB REPOSITORY CLONER · ${repo.id}`;
+  $('awxModalLed').className = 'led cyan';
+  $('awxModalOverlay').classList.add('open');
+
+  const dest = await _defaultRepoDestDir();
+  const cfg = await ensureLocalSettings();
+  const quickDirs = [];
+  if (cfg && cfg.workspaceRoot) quickDirs.push(cfg.workspaceRoot);
+  for (const r of ((cfg && cfg.modelRoots) || [])) { if (!quickDirs.includes(r)) quickDirs.push(r); }
+
+  $('awxModalBody').innerHTML = `
+    <div class="sub-card" style="margin-bottom:10px;">
+      <div class="row" style="align-items:flex-start;gap:12px;">
+        <img class="lib-thumb lg" src="/api/gh-avatar/${encodeURIComponent(owner)}" alt="${esc(owner)}">
+        <div style="flex:1;min-width:0;">
+          <div class="row between" style="gap:8px;">
+            <strong class="mono" style="font-size:14.5px;word-break:break-word;">${esc(repo.id)}</strong>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              ${repo.stars ? `<span class="badge green">&#9733; ${_fmtCount(repo.stars)}</span>` : ''}
+              ${repo.language ? `<span class="badge">${esc(repo.language)}</span>` : ''}
+              ${repo.license ? `<span class="badge">${esc(repo.license)}</span>` : ''}
+            </div>
+          </div>
+          <div class="muted" style="font-size:13px;margin:6px 0;line-height:1.45;">${esc(repo.summary || repo.note || '')}</div>
+          ${repo.note && repo.note !== repo.summary ? `<div class="mono" style="font-size:11.5px;color:var(--cyan);">${esc(repo.note)}</div>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="sub-card" style="border-color:rgba(0,245,155,.35);">
+      <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:5px;">CLONE DESTINATION PARENT FOLDER</div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-bottom:6px;">
+        <input id="ghCloneDest" value="${esc(dest)}" placeholder="Choose parent folder (creates subfolder automatically)" style="flex:1;">
+        <button class="hud-btn" id="btnGhBrowseDest">Browse Folder</button>
+      </div>
+      ${quickDirs.length > 1 ? `
+        <div class="pills" style="margin:0 0 8px;">
+          ${quickDirs.map(r => `<button class="pill ${r === dest ? 'active' : ''}" data-gh-root="${esc(r)}">${esc(r)}</button>`).join('')}
+        </div>
+      ` : ''}
+      <div class="row between" style="gap:8px;">
+        <label class="row mono" style="font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="ghShallowChk" ${S.libShallowClone ? 'checked' : ''} style="width:auto;">
+          Fast shallow clone (--depth 1)
+        </label>
+        <button class="hud-btn primary" id="btnGhStartClone">Clone Repository</button>
+      </div>
+    </div>
+
+    <div id="awxModalJobsHost"></div>
+  `;
+  $('awxModalFoot').innerHTML = `
+    <div class="row" style="gap:6px;">
+      <a class="hud-btn" href="${esc(repo.source || `https://github.com/${repo.id}`)}" target="_blank" rel="noopener">Open on GitHub &#8599;</a>
+      <button class="hud-btn" id="btnGhOpenQueue">View All Transfers</button>
+    </div>
+    <button class="hud-btn" id="btnGhClose2">Close</button>
+  `;
+  $('btnGhClose2').addEventListener('click', closeAwxModal);
+  $('btnGhOpenQueue').addEventListener('click', () => openInstallQueueModal());
+  $('ghCloneDest').addEventListener('input', (e) => { S.libRepoDestDir = e.target.value.trim(); });
+  $('ghShallowChk').addEventListener('change', (e) => { S.libShallowClone = e.target.checked; });
+  $('btnGhBrowseDest').addEventListener('click', async () => {
+    try {
+      const p = await browsePath('folder', 'all', 'Select parent folder for git clone');
+      if (p) { S.libRepoDestDir = p; $('ghCloneDest').value = p; }
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $('awxModalBody').querySelectorAll('[data-gh-root]').forEach(b => b.addEventListener('click', () => {
+    S.libRepoDestDir = b.dataset.ghRoot;
+    $('ghCloneDest').value = b.dataset.ghRoot;
+    $('awxModalBody').querySelectorAll('[data-gh-root]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  $('btnGhStartClone').addEventListener('click', async () => {
+    const destVal = ($('ghCloneDest').value || '').trim();
+    if (!destVal) { toast('Choose a destination folder first.', 'err'); return; }
+    S.libRepoDestDir = destVal;
+    const btn = $('btnGhStartClone');
+    btn.disabled = true;
+    btn.textContent = 'Cloning...';
+    try {
+      await api('/api/install/github', 'POST', {
+        repo: repo.id,
+        destDir: destVal,
+        shallow: !!S.libShallowClone,
+      });
+      toast(`Cloning ${repo.id} into ${destVal}...`);
+      btn.textContent = 'Clone Started ✓';
+      await pollInstallJobs(true);
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = 'Clone Repository';
+      toast(e.message, 'err');
+    }
+  });
+  await pollInstallJobs(true);
+}
+
+// 10. MODEL & REPO LIBRARY (178+ VERIFIED MODELS, 42 GITHUB REPOS, HARDWARE-FIT & LIVE SEARCH)
 async function renderModelLibraryPanel() {
   const body = $('wbody-model_library');
   if (!body) return;
   if (!S.library) {
-    body.innerHTML = '<div class="muted mono">Loading 130+ model catalog...</div>';
+    body.innerHTML = '<div class="muted mono">Loading models, GitHub repos &amp; hardware fit...</div>';
     try { S.library = await api('/api/library'); } catch (e) { body.innerHTML = esc(e.message); return; }
   }
-  const cats = [['all','All'],['text','Text'],['vision','Vision'],['video','Video'],['tts','TTS'],['asr','ASR'],['embeddings','Embed'],['edge','Edge'],['research','Research']];
-  const src = S.libMode === 'datasets' ? S.library.datasets : S.library.models;
-  const q = S.libQuery.toLowerCase();
-  const rows = src.filter(e => {
-    if (S.libCat !== 'all') {
-      if (S.libCat === 'edge' && !e.edgeCandidate) return false;
-      if (S.libCat !== 'edge' && e.category !== S.libCat) return false;
-    }
-    return !q || JSON.stringify(e).toLowerCase().includes(q);
+
+  const hw = S.library.hardware || { label: 'Hardware detected', totalVramGb: 0, ramTotalGb: 0 };
+  const counts = S.library.counts || { models: (S.library.models || []).length, repos: (S.library.repos || []).length, datasets: (S.library.datasets || []).length, fitsHardware: 0, fitsVram: 0 };
+
+  const modelCats = [['all','All'],['gguf','GGUF Ready'],['text','Text'],['vision','Vision'],['video','Video'],['tts','TTS'],['asr','ASR'],['embeddings','Embed'],['edge','Edge'],['research','Research']];
+  const repoCats = [['all','All'],['engines','Engines'],['coding','Coding & UI'],['video','Video & Image'],['audio','Voice & Audio'],['training','Training & Eval']];
+
+  const isLiveMode = S.libMode === 'hf_live' || S.libMode === 'gh_live';
+
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:6px;gap:5px;">
+      <select id="mlMode" style="width:142px;padding:6px 7px;font-size:12px;">
+        <option value="models" ${S.libMode==='models'?'selected':''}>Models (${counts.models})</option>
+        <option value="repos" ${S.libMode==='repos'?'selected':''}>GitHub Repos (${counts.repos})</option>
+        <option value="datasets" ${S.libMode==='datasets'?'selected':''}>Datasets (${counts.datasets})</option>
+        <option value="hf_live" ${S.libMode==='hf_live'?'selected':''}>Search HF Live</option>
+        <option value="gh_live" ${S.libMode==='gh_live'?'selected':''}>Search GitHub Live</option>
+      </select>
+      <input id="mlSearch" value="${esc(isLiveMode ? S.libLiveQuery : S.libQuery)}" placeholder="${S.libMode==='hf_live' ? 'Search all of Hugging Face (press Enter)...' : (S.libMode==='gh_live' ? 'Search all of GitHub (press Enter)...' : 'Filter models, GGUFs, repos...')}" style="flex:1;padding:6px 8px;font-size:12.5px;">
+      ${isLiveMode ? '<button class="hud-btn primary" id="btnMlLiveGo" style="padding:5px 9px;">Search</button>' : ''}
+      <button class="hud-btn" id="btnMlCustomUrl" title="Install any Hugging Face model or clone any GitHub URL" style="padding:5px 8px;">+ URL</button>
+    </div>
+
+    ${S.libMode === 'models' ? `
+      <div class="hw-fit-bar">
+        <span class="mono" style="font-size:11px;color:var(--cyan);"><strong>RIG:</strong> ${esc(hw.label)}</span>
+        <div class="row" style="gap:4px;">
+          <button class="pill green ${S.libFitFilter==='fits'?'active':''}" data-fit="fits">Fits My Rig (${counts.fitsHardware})</button>
+          <button class="pill green ${S.libFitFilter==='vram'?'active':''}" data-fit="vram">VRAM Only (${counts.fitsVram})</button>
+          <button class="pill ${S.libFitFilter==='all'?'active':''}" data-fit="all">All (${counts.models})</button>
+        </div>
+      </div>
+      <div class="pills">${modelCats.map(([k,lbl]) => `<button class="pill ${S.libCat===k?'active':''}" data-lc="${k}">${lbl}</button>`).join('')}</div>
+    ` : ''}
+
+    ${S.libMode === 'repos' ? `
+      <div class="pills">${repoCats.map(([k,lbl]) => `<button class="pill ${S.libCat===k?'active':''}" data-lc="${k}">${lbl}</button>`).join('')}</div>
+    ` : ''}
+
+    <div id="mlJobsInline"></div>
+    <div id="mlDynamicList"></div>
+  `;
+
+  $('mlMode').addEventListener('change', (e) => {
+    S.libMode = e.target.value;
+    S.libCat = 'all';
+    S.libSelected = null;
+    renderModelLibraryPanel();
   });
-  if ($('wsub-model_library')) $('wsub-model_library').textContent = `${rows.length}/${src.length}`;
+  $('btnMlCustomUrl').addEventListener('click', () => openCustomUrlModal());
+
+  body.querySelectorAll('[data-fit]').forEach(p => p.addEventListener('click', () => {
+    S.libFitFilter = p.dataset.fit;
+    renderModelLibraryPanel();
+  }));
+  body.querySelectorAll('[data-lc]').forEach(p => p.addEventListener('click', () => {
+    S.libCat = p.dataset.lc;
+    renderModelLibraryPanel();
+  }));
+
+  if (isLiveMode) {
+    const runLive = async () => {
+      const q = ($('mlSearch').value || '').trim();
+      S.libLiveQuery = q;
+      if (!q) return;
+      S.libLiveLoading = true;
+      _renderLibraryRows();
+      try {
+        const ep = S.libMode === 'hf_live'
+          ? `/api/install/hf-search?q=${encodeURIComponent(q)}&limit=25`
+          : `/api/install/gh-search?q=${encodeURIComponent(q)}&limit=20`;
+        S.libLiveResults = { mode: S.libMode, data: await api(ep) };
+      } catch (err) {
+        S.libLiveResults = { mode: S.libMode, error: err.message };
+      }
+      S.libLiveLoading = false;
+      _renderLibraryRows();
+    };
+    if ($('btnMlLiveGo')) $('btnMlLiveGo').addEventListener('click', runLive);
+    $('mlSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') runLive(); });
+    $('mlSearch').addEventListener('input', (e) => { S.libLiveQuery = e.target.value; });
+  } else {
+    $('mlSearch').addEventListener('input', (e) => {
+      S.libQuery = e.target.value;
+      _renderLibraryRows();
+    });
+  }
+
+  _renderLibraryRows();
+  const activeJobs = (S.installJobs || []).filter(j => ['queued', 'downloading', 'verifying', 'cloning'].includes(j.phase));
+  if ($('mlJobsInline') && activeJobs.length) {
+    $('mlJobsInline').innerHTML = _renderJobCardsHtml(activeJobs);
+    _bindJobActions($('mlJobsInline'));
+  }
+}
+
+function _renderLibraryRows() {
+  const host = $('mlDynamicList');
+  if (!host || !S.library) return;
 
   const orgOf = (e) => {
+    if (e.owner) return e.owner;
     if (e.id && e.id.includes('/')) return e.id.split('/')[0];
     if (e.source) {
       const m = String(e.source).match(/huggingface\.co\/(?:datasets\/)?([^\/]+)/i);
@@ -1655,60 +2726,122 @@ async function renderModelLibraryPanel() {
     return (e.creator || 'AI').replace(/[^A-Za-z0-9._-]/g, '') || 'AI';
   };
 
-  body.innerHTML = `
-    <div class="row" style="margin-bottom:6px;">
-      <select id="mlMode" style="width:105px;">
-        <option value="models" ${S.libMode==='models'?'selected':''}>Models</option>
-        <option value="datasets" ${S.libMode==='datasets'?'selected':''}>Datasets</option>
-      </select>
-      <input id="mlSearch" value="${esc(S.libQuery)}" placeholder="Search Qwen4, Gemma 4, H3, MOSS-TTS..." style="flex:1;">
-    </div>
-    <div class="pills">${cats.map(([k,lbl]) => `<button class="pill ${S.libCat===k?'active':''}" data-lc="${k}">${lbl}</button>`).join('')}</div>
-    ${S.libSelected ? `
-      <div class="sub-card" style="border-color:var(--emerald);">
-        <div class="row" style="align-items:flex-start;gap:10px;">
-          <img class="lib-thumb lg" src="/api/org-avatar/${encodeURIComponent(orgOf(S.libSelected))}" alt="${esc(orgOf(S.libSelected))}">
-          <div style="flex:1;min-width:0;">
-            <div class="row between">
-              <strong class="mono" style="font-size:13.5px;word-break:break-word;">${esc(S.libSelected.id)}</strong>
-              <button class="hud-btn" id="mlCloseDet">Close</button>
-            </div>
-            <div class="muted" style="font-size:12.5px;margin:4px 0;">${esc(S.libSelected.summary || '')}</div>
-            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">
-              ${esc(S.libSelected.parameters || '')} · ${esc(S.libSelected.license || '')} · Checked ${esc(S.libSelected.checked || '')}
-            </div>
-            <div class="row">
-              ${S.libSelected.source ? `<a class="hud-btn primary" href="${esc(S.libSelected.source)}" target="_blank" rel="noopener">Hugging Face &#8599;</a>` : ''}
-              ${S.libSelected.detailsUrl ? `<a class="hud-btn" href="${esc(S.libSelected.detailsUrl)}" target="_blank" rel="noopener">Guide &#8599;</a>` : ''}
-            </div>
-          </div>
-        </div>
-      </div>
-    ` : ''}
-    <div>${rows.map((e, i) => {
+  if (S.libMode === 'hf_live' || S.libMode === 'gh_live') {
+    if (S.libLiveLoading) {
+      host.innerHTML = '<div class="load-box"><div class="mono" style="font-size:12px;color:var(--cyan);">Searching live...</div><div class="load-track"><div class="load-fill indet"></div></div></div>';
+      return;
+    }
+    if (!S.libLiveResults || S.libLiveResults.mode !== S.libMode) {
+      host.innerHTML = `<div class="muted mono" style="font-size:12px;padding:12px 4px;">Type any model or repo name above and press Enter to search all of ${S.libMode === 'hf_live' ? 'Hugging Face Hub' : 'GitHub'} live — no catalog limits.</div>`;
+      if ($('wsub-model_library')) $('wsub-model_library').textContent = S.libMode === 'hf_live' ? 'HF LIVE' : 'GH LIVE';
+      return;
+    }
+    if (S.libLiveResults.error) {
+      host.innerHTML = `<div class="load-box err"><div class="mono" style="font-size:12px;color:var(--red);">${esc(S.libLiveResults.error)}</div></div>`;
+      return;
+    }
+    const items = (S.libLiveResults.data && S.libLiveResults.data.results) || [];
+    if ($('wsub-model_library')) $('wsub-model_library').textContent = `${items.length} LIVE`;
+    if (!items.length) {
+      host.innerHTML = '<div class="muted mono" style="font-size:12px;padding:10px 4px;">No results found. Try a broader keyword or click + URL to paste a direct link.</div>';
+      return;
+    }
+    host.innerHTML = items.map((e, i) => {
       const org = orgOf(e);
-      return `<div class="lib-item ${S.libSelected && S.libSelected.id === e.id ? 'selected' : ''}" data-li="${i}">
-        <img class="lib-thumb" loading="lazy" src="/api/org-avatar/${encodeURIComponent(org)}" alt="${esc(org)}">
+      const avatar = S.libMode === 'gh_live' ? `/api/gh-avatar/${encodeURIComponent(org)}` : `/api/org-avatar/${encodeURIComponent(org)}`;
+      return `<div class="lib-item" data-live-idx="${i}">
+        <img class="lib-thumb" loading="lazy" src="${avatar}" alt="${esc(org)}">
         <div class="lib-info">
           <div class="row between" style="gap:6px;">
             <strong class="mono" style="font-size:12.5px;word-break:break-word;">${esc(e.id)}</strong>
             <div class="row" style="gap:4px;flex-shrink:0;">
-              ${e.checked === '2026-12-19' ? '<span class="badge green">NEW</span>' : ''}
-              <span class="badge">${esc(e.category)}</span>
+              ${e.isGguf ? '<span class="badge green">GGUF</span>' : ''}
+              ${S.libMode === 'hf_live' ? _fitBadgeHtml(e.fit, false) : `<span class="badge green">&#9733; ${_fmtCount(e.stars)}</span>`}
             </div>
           </div>
-          <div class="muted" style="font-size:12px;margin-top:3px;line-height:1.35;">${esc((e.summary || '').slice(0, 125))}</div>
+          <div class="muted mono" style="font-size:11.5px;margin-top:3px;">
+            ${S.libMode === 'hf_live'
+              ? `${_fmtCount(e.downloads)} downloads · ${_fmtCount(e.likes)} likes · Click to inspect &amp; download`
+              : `${esc((e.summary || '').slice(0, 115))}`}
+          </div>
         </div>
       </div>`;
-    }).join('')}</div>
-  `;
-  $('mlMode').addEventListener('change', (e) => { S.libMode = e.target.value; S.libSelected = null; renderModelLibraryPanel(); });
-  $('mlSearch').addEventListener('input', (e) => { S.libQuery = e.target.value; renderModelLibraryPanel(); });
-  body.querySelectorAll('[data-lc]').forEach(p => p.addEventListener('click', () => { S.libCat = p.dataset.lc; renderModelLibraryPanel(); }));
-  if ($('mlCloseDet')) $('mlCloseDet').addEventListener('click', () => { S.libSelected = null; renderModelLibraryPanel(); });
-  body.querySelectorAll('[data-li]').forEach(el => el.addEventListener('click', () => {
-    S.libSelected = rows[Number(el.dataset.li)];
-    renderModelLibraryPanel();
+    }).join('');
+    host.querySelectorAll('[data-live-idx]').forEach(el => el.addEventListener('click', () => {
+      const row = items[Number(el.dataset.liveIdx)];
+      if (!row) return;
+      if (S.libMode === 'gh_live') openGitHubCloneModal(row);
+      else openModelDownloadModal(row, row.id);
+    }));
+    return;
+  }
+
+  const q = (S.libQuery || '').toLowerCase();
+  let src = S.libMode === 'repos' ? (S.library.repos || []) : (S.libMode === 'datasets' ? (S.library.datasets || []) : (S.library.models || []));
+  let rows = src.filter(e => {
+    if (S.libMode === 'models') {
+      const fit = e.fit || {};
+      if (S.libFitFilter === 'fits' && !fit.fitsHardware) return false;
+      if (S.libFitFilter === 'vram' && fit.tier !== 'fits_vram') return false;
+      if (S.libCat !== 'all') {
+        if (S.libCat === 'gguf' && !e.readyGguf && !/gguf/i.test(e.id || '')) return false;
+        else if (S.libCat === 'edge' && !e.edgeCandidate) return false;
+        else if (S.libCat !== 'gguf' && S.libCat !== 'edge' && e.category !== S.libCat) return false;
+      }
+    } else if (S.libMode === 'repos' && S.libCat !== 'all') {
+      if (e.category !== S.libCat) return false;
+    }
+    return !q || JSON.stringify(e).toLowerCase().includes(q);
+  });
+
+  if (S.libMode === 'models' && S.libFitFilter !== 'all') {
+    const rank = (e) => {
+      const t = (e.fit && e.fit.tier) || 'unknown';
+      const ts = t === 'fits_vram' ? 0 : (t === 'fits_offload' ? 1 : 2);
+      const gs = (e.readyGguf || /gguf/i.test(e.id || '')) ? 0 : 1;
+      return ts * 10 + gs;
+    };
+    rows = [...rows].sort((a, b) => rank(a) - rank(b));
+  }
+
+  if ($('wsub-model_library')) $('wsub-model_library').textContent = `${rows.length}/${src.length}`;
+  if (!rows.length) {
+    host.innerHTML = `<div class="muted mono" style="font-size:12px;padding:12px 4px;">No matching items in this filter. Switch to "All", try "Search ${S.libMode === 'repos' ? 'GitHub' : 'HF'} Live", or click + URL.</div>`;
+    return;
+  }
+
+  host.innerHTML = rows.map((e, i) => {
+    const org = orgOf(e);
+    const isRepo = S.libMode === 'repos';
+    const isDs = S.libMode === 'datasets';
+    const avatar = isRepo ? `/api/gh-avatar/${encodeURIComponent(org)}` : `/api/org-avatar/${encodeURIComponent(org)}`;
+    const isGguf = !isRepo && !isDs && (e.readyGguf || /gguf/i.test(e.id || ''));
+    return `<div class="lib-item" data-li="${i}">
+      <img class="lib-thumb" loading="lazy" src="${avatar}" alt="${esc(org)}">
+      <div class="lib-info">
+        <div class="row between" style="gap:6px;">
+          <strong class="mono" style="font-size:12.5px;word-break:break-word;">${esc(e.id)}</strong>
+          <div class="row" style="gap:4px;flex-shrink:0;">
+            ${isRepo ? `<span class="badge green">&#9733; ${_fmtCount(e.stars)}</span><span class="badge">${esc(e.category)}</span>` : ''}
+            ${!isRepo && !isDs ? `${isGguf ? '<span class="badge green">GGUF</span>' : ''}${_fitBadgeHtml(e.fit, true)}` : ''}
+            ${isDs ? `<span class="badge">${esc(e.category || 'dataset')}</span>` : ''}
+          </div>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:3px;line-height:1.35;">${esc((e.summary || '').slice(0, 128))}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  host.querySelectorAll('[data-li]').forEach(el => el.addEventListener('click', () => {
+    const row = rows[Number(el.dataset.li)];
+    if (!row) return;
+    if (S.libMode === 'repos') {
+      openGitHubCloneModal(row);
+    } else if (S.libMode === 'datasets') {
+      if (row.source) window.open(row.source, '_blank', 'noopener');
+    } else {
+      openModelDownloadModal(row);
+    }
   }));
 }
 
@@ -1802,11 +2935,23 @@ async function renderLocalSettingsPanel() {
       <span class="muted mono" style="font-size:10.5px;">Saved privately to config.local.json</span>
       <button class="hud-btn primary" id="btnLsSave">Save Paths</button>
     </div>
+    <div id="lsQuickBanner" class="qpick-box" style="margin-top:8px;">
+      <div class="row between" style="gap:6px;">
+        <span class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;">
+          ${(S.quickModels && S.quickModels.models && S.quickModels.models.length)
+            ? `${S.quickModels.models.length} local model(s) ready to load`
+            : 'Add a model folder above, then pick & start a model'}
+        </span>
+        <button class="hud-btn active" id="btnLsGoLoad" style="padding:3px 8px;font-size:10.5px;">Load Model →</button>
+      </div>
+    </div>
   `;
 
+  if ($('btnLsGoLoad')) $('btnLsGoLoad').addEventListener('click', () => applyPreset('vibe'));
   const saveRoots = async (nextRoots) => {
     S.localSettings = await api('/api/settings/save', 'POST', { modelRoots: nextRoots });
-    toast('Updated local model folders.');
+    toast('Updated local model folders — scanning models...');
+    await refreshQuickModels();
     renderLocalSettingsPanel();
     renderModelsCfgPanel();
   };
@@ -1838,7 +2983,8 @@ async function renderLocalSettingsPanel() {
         h3PrimaryPort: Number($('lsH3P1').value) || 8191,
         h3SecondaryPort: Number($('lsH3P2').value) || 8192,
       });
-      toast('Saved local paths to config.local.json.');
+      toast('Saved local paths to config.local.json — click Load Model → to start.');
+      await refreshQuickModels();
       renderLocalSettingsPanel();
     } catch (e) { toast(e.message, 'err'); }
   });
@@ -2212,6 +3358,25 @@ async function refreshOverview(silent=false) {
     S.overview = await api('/api/overview');
     if (S.overview.opencodeWeb && S.overview.opencodeWeb.url) S.ocUrl = S.overview.opencodeWeb.url;
     if (S.overview.telemetry) ingestTelemetry(S.overview.telemetry);
+    const m = (S.overview && S.overview.model) || {};
+    const srvPhase = m.state || (m.ready ? 'running' : 'stopped');
+    if (S.modelLoad) {
+      const elapsedSec = Math.round((Date.now() - S.modelLoad.startedAt) / 1000);
+      if (S.modelLoad.kind === 'starting' && srvPhase === 'running') {
+        toast(`Model ready! Loaded ${S.modelLoad.label} in ${elapsedSec}s.`);
+        S.modelLoad = null;
+        S.modelError = '';
+      } else if (S.modelLoad.kind === 'stopping' && srvPhase === 'stopped') {
+        S.modelLoad = null;
+      } else if (srvPhase === 'error' || srvPhase === 'conflict') {
+        S.modelLoad = null;
+        S.modelError = m.detail || m.message || 'Model failed to start.';
+      } else if (S.modelLoad.kind === 'starting' && srvPhase === 'stopped' && elapsedSec > 8) {
+        // Server exited unexpectedly during startup
+        S.modelLoad = null;
+        S.modelError = m.detail || 'Server process exited before becoming ready. Check Engine Live Log Stream.';
+      }
+    }
     updateHudBar();
     renderRuntimePanel();
     renderGpuMatrixPanel();
@@ -2254,15 +3419,30 @@ async function pollBasaltMonitor() {
   }
 }
 
+async function pollLoadingState() {
+  if (document.visibilityState !== 'visible') return;
+  const m = (S.overview && S.overview.model) || {};
+  const srvPhase = m.state || (m.ready ? 'running' : 'stopped');
+  if (S.modelLoad || srvPhase === 'starting' || srvPhase === 'stopping') {
+    try { S.logsData = await api('/api/basalt/logs'); } catch {}
+    await refreshOverview(true);
+    if ($('wbody-basalt_logs') && !S.logsPaused) renderBasaltLogsPanel();
+  }
+}
+
 // BOOT
 S.layout = loadLayout();
 syncPresetButtons();
 renderDeck();
 refreshOverview(true);
+refreshQuickModels();
 pollTelemetry();
 pollBasaltMonitor();
 pollOpenCodeTele();
+pollInstallJobs(true);
 setInterval(pollTelemetry, 2500);
+setInterval(pollLoadingState, 1500);
+setInterval(() => pollInstallJobs(false), 1500);
 setInterval(pollBasaltMonitor, 4000);
 setInterval(pollOpenCodeTele, 4000);
 setInterval(pollBenchmark, 750);
