@@ -1378,7 +1378,7 @@ function renderRuntimePanel() {
         </div>
       </div>
     `;
-  } else if (S.modelError || phase === 'error' || phase === 'conflict') {
+  } else if (phase !== 'running' && (S.modelError || phase === 'error' || phase === 'conflict')) {
     const errText = S.modelError || m.detail || m.message || 'Model could not start. Check executable & weights path in Config.';
     progressHtml = `
       <div class="load-box err">
@@ -3703,18 +3703,21 @@ async function refreshOverview(silent=false) {
     if (S.overview.telemetry) ingestTelemetry(S.overview.telemetry);
     const m = (S.overview && S.overview.model) || {};
     const srvPhase = m.state || (m.ready ? 'running' : 'stopped');
-    if (S.modelLoad) {
-      const elapsedSec = Math.round((Date.now() - S.modelLoad.startedAt) / 1000);
-      if (S.modelLoad.kind === 'starting' && srvPhase === 'running') {
+    if (srvPhase === 'running') {
+      if (S.modelLoad && S.modelLoad.kind === 'starting') {
+        const elapsedSec = Math.round((Date.now() - S.modelLoad.startedAt) / 1000);
         toast(`Model ready! Loaded ${S.modelLoad.label} in ${elapsedSec}s.`);
         S.modelLoad = null;
-        S.modelError = '';
-      } else if (S.modelLoad.kind === 'stopping' && srvPhase === 'stopped') {
+      }
+      S.modelError = '';
+    } else if (S.modelLoad) {
+      const elapsedSec = Math.round((Date.now() - S.modelLoad.startedAt) / 1000);
+      if (S.modelLoad.kind === 'stopping' && srvPhase === 'stopped') {
         S.modelLoad = null;
       } else if (srvPhase === 'error' || srvPhase === 'conflict') {
         S.modelLoad = null;
         S.modelError = m.detail || m.message || 'Model failed to start.';
-      } else if (S.modelLoad.kind === 'starting' && srvPhase === 'stopped' && elapsedSec > 8) {
+      } else if (S.modelLoad.kind === 'starting' && srvPhase === 'stopped' && elapsedSec > 18) {
         // Server exited unexpectedly during startup
         S.modelLoad = null;
         S.modelError = m.detail || 'Server process exited before becoming ready. Check Engine Live Log Stream.';

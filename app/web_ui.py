@@ -302,6 +302,33 @@ def _quick_local_models(config: dict) -> dict:
     }
 
 
+def _managed_process_running(config: dict, active: dict, backend_name: str) -> bool:
+    """Detect if a managed local server process (llama-server/basalt/strata) is already spawned and loading weights."""
+    if backend_name not in ('basalt', 'llamacpp', 'strata'):
+        return False
+    try:
+        rec = model_lifecycle._read_pid_record(model_lifecycle._pid_file(config, backend_name))
+        if rec and model_lifecycle._pid_alive(rec.get('pid')):
+            return True
+    except Exception:
+        pass
+    if os.name == 'nt' and backend_name in ('basalt', 'llamacpp'):
+        try:
+            spec = backends.launch_spec(config, active.get('model') or {}, validate_files=False)
+            exe = str(spec.get('executable') or '').strip()
+            img = Path(exe).name if exe else ('basalt.exe' if backend_name == 'basalt' else 'llama-server.exe')
+            if img and img.lower().endswith('.exe'):
+                proc = subprocess.run(
+                    ['tasklist', '/FI', f'IMAGENAME eq {img}', '/NH'],
+                    capture_output=True, text=True, timeout=3,
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                )
+                return img.lower() in (proc.stdout or '').lower()
+        except Exception:
+            pass
+    return False
+
+
 def _auto_sync_opencode(config: dict, profile: dict, web_port: int | None = None) -> dict | None:
     """Keep OpenCode's active model router + direct model list in sync whenever the launcher changes/starts a model."""
     try:
@@ -909,6 +936,14 @@ def make_handler(config_path: str):
                     port_up = telemetry_probe._port_open(port)
                     if port_up:
                         model_status = backends.status(config, active)
+                    elif _managed_process_running(config, active, backend_name):
+                        model_status = dict(
+                            backend=backend_name,
+                            modelId=active.get('model', {}).get('modelId', ''),
+                            state='starting',
+                            ready=False,
+                            detail=f'{backend_name} is loading weights into VRAM on port {port}...',
+                        )
                     else:
                         model_status = dict(
                             backend=backend_name,
