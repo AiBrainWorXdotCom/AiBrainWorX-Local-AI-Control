@@ -277,6 +277,130 @@ def blend_rect(frame: np.ndarray, x1: int, y1: int, x2: int, y2: int, bgr: tuple
     cv2.addWeighted(overlay, alpha, roi, 1.0 - alpha, 0.0, dst=roi)
 
 
+def _chamfer_poly(x1: int, y1: int, x2: int, y2: int, c_main: int = 18, c_sub: int = 6) -> np.ndarray:
+    """Asymmetric 8-vertex sci-fi chamfered silhouette (prominent TR & BL cuts, tight TL & BR micro-bevels)."""
+    w = max(2, x2 - x1)
+    h = max(2, y2 - y1)
+    cm = max(2, min(c_main, w // 4, h // 3))
+    cs = max(1, min(c_sub, cm // 2))
+    return np.array([
+        [x1 + cs, y1],
+        [x2 - cm, y1],
+        [x2, y1 + cm],
+        [x2, y2 - cs],
+        [x2 - cs, y2],
+        [x1 + cm, y2],
+        [x1, y2 - cm],
+        [x1, y1 + cs],
+    ], dtype=np.int32)
+
+
+def _sample_poly_arc(pts: np.ndarray, u0: float, u1: float, steps: int = 24) -> np.ndarray:
+    """Sample a continuous polyline segment along closed polygon perimeter from normalized u0..u1."""
+    n = len(pts)
+    closed = np.vstack([pts, pts[0:1]]).astype(np.float32)
+    seg_vecs = closed[1:] - closed[:-1]
+    seg_lens = np.linalg.norm(seg_vecs, axis=1)
+    total = float(np.sum(seg_lens))
+    if total < 1e-3:
+        return pts[:1]
+    cum = np.concatenate([[0.0], np.cumsum(seg_lens)])
+    us = np.linspace(u0, u1, steps)
+    out = np.empty((steps, 2), dtype=np.int32)
+    for i, u in enumerate(us):
+        d = (u % 1.0) * total
+        idx = int(np.searchsorted(cum, d, side='right')) - 1
+        idx = max(0, min(n - 1, idx))
+        slen = seg_lens[idx]
+        f = (d - cum[idx]) / slen if slen > 1e-5 else 0.0
+        p = closed[idx] + seg_vecs[idx] * f
+        out[i, 0] = int(round(p[0]))
+        out[i, 1] = int(round(p[1]))
+    return out
+
+
+def _draw_energy_border(
+    frame: np.ndarray,
+    pts: np.ndarray,
+    color_bgr: tuple[int, int, int],
+    t: float,
+    alpha: float = 1.0,
+    phase: float = 0.0,
+    comet_len: float = 0.22,
+    speed: float = 0.24,
+):
+    """Draw translucent structural bevel rim + soft glow + dual orbiting laser energy comets."""
+    if alpha <= 0.02:
+        return
+    H_f, W_f = frame.shape[:2]
+    pad = 12
+    x1 = max(0, int(np.min(pts[:, 0])) - pad)
+    y1 = max(0, int(np.min(pts[:, 1])) - pad)
+    x2 = min(W_f, int(np.max(pts[:, 0])) + pad + 1)
+    y2 = min(H_f, int(np.max(pts[:, 1])) + pad + 1)
+    if x2 <= x1 + 4 or y2 <= y1 + 4:
+        return
+
+    bw = max(4, (x2 - x1) // 2)
+    bh = max(4, (y2 - y1) // 2)
+    local_pts_half = ((pts - np.array([[x1, y1]], dtype=np.int32)) * 0.5).astype(np.int32)
+    glow_h = np.zeros((bh, bw, 3), dtype=np.uint8)
+    cb = np.array(color_bgr, dtype=np.float32)
+    dim_col = tuple(int(v) for v in np.clip(cb * 0.42, 0, 255))
+    hot_col = tuple(int(v) for v in np.clip(cb * 0.60 + 255.0 * 0.45, 0, 255))
+    white_tip = (248, 252, 255)
+
+    # Subtle structural base rim (half-res bloom pass + full-res crisp rim)
+    cv2.polylines(glow_h, [local_pts_half], True, dim_col, 1, cv2.LINE_AA)
+
+    # Dual opposing energy-trace comets orbiting the chamfered perimeter
+    u_base = (t * speed + phase) % 1.0
+    for offset in (0.0, 0.5):
+        u_head = u_base + offset
+        segs = 5
+        for s in range(segs):
+            frac0 = s / segs
+            frac1 = (s + 1) / segs
+            sa = u_head - comet_len * (1.0 - frac0)
+            sb = u_head - comet_len * (1.0 - frac1)
+            arc_h = _sample_poly_arc(local_pts_half, sa, sb, steps=7)
+            intensity = (frac1 ** 1.7)
+            seg_c = tuple(int(v) for v in np.clip(cb * (0.28 + 0.72 * intensity), 0, 255))
+            thick = 1 if frac1 < 0.70 else 2
+            cv2.polylines(glow_h, [arc_h], False, seg_c, thick, cv2.LINE_AA)
+        hot_arc_h = _sample_poly_arc(local_pts_half, u_head - 0.035, u_head, steps=5)
+        cv2.polylines(glow_h, [hot_arc_h], False, hot_col, 2, cv2.LINE_AA)
+        tip_h = hot_arc_h[-1]
+        cv2.circle(glow_h, (int(tip_h[0]), int(tip_h[1])), 2, white_tip, -1, cv2.LINE_AA)
+
+    # Fast half-res Gaussian bloom upscaled cleanly + crisp full-res core streaks
+    bloom_h = cv2.GaussianBlur(glow_h, (0, 0), 2.2)
+    add_h = cv2.addWeighted(bloom_h, 0.95 * alpha, glow_h, 0.85 * alpha, 0.0)
+    add_full = cv2.resize(add_h, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+    frame[y1:y2, x1:x2] = cv2.add(frame[y1:y2, x1:x2], add_full)
+    # Razor-sharp full-res comet core + white leading tip
+    for offset in (0.0, 0.5):
+        u_head = u_base + offset
+        hot_arc = _sample_poly_arc(pts, u_head - 0.045, u_head, steps=6)
+        cv2.polylines(frame, [hot_arc], False, hot_col, 2, cv2.LINE_AA)
+        tip = hot_arc[-1]
+        cv2.circle(frame, (int(tip[0]), int(tip[1])), 3, white_tip, -1, cv2.LINE_AA)
+
+    # Crisp CNC chamfer corner accent caps (TL micro-corner, TR cut, BL cut)
+    tr_cap = np.array([pts[1] - [14, 0], pts[1], pts[2], pts[2] + [0, 14]], dtype=np.int32)
+    bl_cap = np.array([pts[6] - [0, 14], pts[6], pts[5], pts[5] + [14, 0]], dtype=np.int32)
+    tl_cap = np.array([pts[7] + [0, 14], pts[7], pts[0], pts[0] + [18, 0]], dtype=np.int32)
+    cap_col = tuple(int(v) for v in np.clip(cb * (0.70 + 0.30 * alpha), 0, 255))
+    cv2.polylines(frame, [tr_cap, bl_cap, tl_cap], False, cap_col, 2, cv2.LINE_AA)
+
+    # Subtle pulsing telemetry status pip along the top-right chamfer bevel
+    pulse = 0.55 + 0.45 * math.sin(t * 4.2 + phase * 6.28)
+    pip_x = int((pts[1][0] + pts[2][0]) * 0.5) - 6
+    pip_y = int((pts[1][1] + pts[2][1]) * 0.5) + 6
+    pip_col = tuple(int(v) for v in np.clip(cb * (0.45 + 0.55 * pulse) + 60 * pulse, 0, 255))
+    cv2.circle(frame, (pip_x, pip_y), 3, pip_col, -1, cv2.LINE_AA)
+
+
 def draw_panel_box(
     frame: np.ndarray,
     x1: int,
@@ -286,11 +410,88 @@ def draw_panel_box(
     border_bgr: tuple[int, int, int],
     fill_alpha: float = 0.88,
     accent_bar: bool = True,
+    t: float = 0.0,
+    chamfer: int = 18,
+    phase: float = 0.0,
 ):
-    blend_rect(frame, x1, y1, x2, y2, (20, 14, 8), fill_alpha)
-    cv2.rectangle(frame, (x1, y1), (x2, y2), border_bgr, 2, cv2.LINE_AA)
-    if accent_bar:
-        cv2.rectangle(frame, (x1, y1), (x1 + 6, y2), border_bgr, -1)
+    """Bespoke chamfered sci-fi glass HUD card with animated interior glow, dot-grid, sheen & energy-trace border."""
+    H_f, W_f = frame.shape[:2]
+    if fill_alpha <= 0.01 or x2 <= x1 + 12 or y2 <= y1 + 12:
+        return
+    cx1, cy1 = max(0, x1), max(0, y1)
+    cx2, cy2 = min(W_f, x2), min(H_f, y2)
+    w, h = cx2 - cx1, cy2 - cy1
+    if w < 12 or h < 12:
+        return
+
+    pts = _chamfer_poly(x1, y1, x2, y2, c_main=chamfer, c_sub=max(4, chamfer // 3))
+    local_pts = pts - np.array([[cx1, cy1]], dtype=np.int32)
+
+    # Smooth anti-aliased polygon mask
+    mask_u8 = np.zeros((h, w), dtype=np.uint8)
+    cv2.fillPoly(mask_u8, [local_pts], 255, lineType=cv2.LINE_AA)
+    m = (mask_u8.astype(np.float32) / 255.0) * min(0.95, fill_alpha)
+
+    # Rich interior background: tinted glass gradient + pulsing corner plasma + micro dot-grid + sweeping sheen
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xn = xx / max(1.0, float(w - 1))
+    yn = yy / max(1.0, float(h - 1))
+
+    cb = np.array(border_bgr, dtype=np.float32)
+    base_top = np.array([26.0, 17.0, 10.0], dtype=np.float32) + cb * 0.14
+    base_bot = np.array([11.0, 7.0, 4.0], dtype=np.float32) + cb * 0.04
+    grad = (1.0 - yn)[:, :, None] * base_top[None, None, :] + yn[:, :, None] * base_bot[None, None, :]
+
+    # Ambient breathing radial glow from top-left accent zone & bottom-right bevel
+    pulse = 0.84 + 0.16 * math.sin(t * 2.2 + phase * 6.28)
+    r_tl = np.exp(-((xn - 0.12) ** 2 / 0.22 + (yn - 0.25) ** 2 / 0.32))
+    r_br = np.exp(-((xn - 0.92) ** 2 / 0.18 + (yn - 0.88) ** 2 / 0.26))
+    panel = grad + (r_tl * 0.19 * pulse + r_br * 0.11)[:, :, None] * cb[None, None, :]
+
+    # Subtle micro-dot telemetry matrix (faded softly so typography stays ultra crisp)
+    dot_mask = ((np.arange(h)[:, None] % 16 == 8) & (np.arange(w)[None, :] % 16 == 8)).astype(np.float32)
+    edge_fade = np.clip(0.35 + 0.65 * (np.abs(xn - 0.5) * 1.4), 0.35, 1.0)
+    panel += (dot_mask * edge_fade * 0.18)[:, :, None] * (cb * 0.7 + 75.0)[None, None, :]
+
+    # Delicate horizontal micro-scanlines
+    scan = (np.arange(h) % 4 == 0).astype(np.float32)[:, None, None]
+    panel += scan * 4.5
+
+    # Animated diagonal specular holographic glass sheen gliding smoothly across the card
+    sweep_pos = ((t * 0.36 + phase * 1.37) % 1.85) - 0.35
+    diag = xn * 0.72 + yn * 0.28
+    sheen = np.exp(-((diag - sweep_pos) ** 2) / 0.0055)
+    panel += sheen[:, :, None] * (cb * 0.22 + 34.0)[None, None, :]
+
+    # Subtle top specular glass edge highlight
+    top_hl = np.exp(-(yn ** 2) / 0.004) * 0.14
+    panel += top_hl[:, :, None] * (cb * 0.5 + 140.0)[None, None, :]
+
+    # Composite tinted animated glass onto the live 3D wireframe background
+    roi = frame[cy1:cy2, cx1:cx2].astype(np.float32)
+    out = roi * (1.0 - m[:, :, None]) + np.clip(panel, 0, 255) * m[:, :, None]
+    frame[cy1:cy2, cx1:cx2] = out.astype(np.uint8)
+
+    # Recessed inner hairline bezel (5px inset) for true machined depth
+    if w > 36 and h > 36:
+        inner_pts = _chamfer_poly(x1 + 5, y1 + 5, x2 - 5, y2 - 5, c_main=max(6, chamfer - 4), c_sub=3)
+        inner_col = tuple(int(v) for v in np.clip(cb * 0.26, 0, 255))
+        cv2.polylines(frame, [inner_pts], True, inner_col, 1, cv2.LINE_AA)
+
+    # Sleek inset glowing power-rail notch (replaces blunt flat left bar)
+    if accent_bar and h >= 56:
+        ry1 = y1 + 14
+        ry2 = y2 - max(18, chamfer + 4)
+        if ry2 > ry1 + 18:
+            mid = ry1 + int((ry2 - ry1) * 0.72)
+            # Soft bloom behind rail
+            blend_rect(frame, x1 + 6, ry1 - 2, x1 + 13, ry2 + 2, border_bgr, 0.22 * fill_alpha)
+            # Primary glowing segment + micro telemetry segment below it
+            cv2.line(frame, (x1 + 9, ry1), (x1 + 9, mid), border_bgr, 3, cv2.LINE_AA)
+            cv2.line(frame, (x1 + 9, mid + 6), (x1 + 9, ry2), tuple(int(v * 0.65) for v in border_bgr), 2, cv2.LINE_AA)
+
+    # Animated orbiting laser border + CNC corner caps
+    _draw_energy_border(frame, pts, border_bgr, t=t, alpha=min(1.0, fill_alpha / 0.75), phase=phase)
 
 
 # ---------------------------------------------------------------------------
@@ -350,15 +551,186 @@ class AnimatedLabBackground:
             p = row[int((t * 6.5 + i * 7) % len(row))]
             cv2.circle(gl, (int(p[0]), int(p[1])), 3, BGR_MINT, -1, cv2.LINE_AA)
 
-        # Drifting depth starfield
-        for sx, sy_f, z in self.stars:
+        # Drifting depth starfield + luminous rising bokeh data embers
+        for idx_s, (sx, sy_f, z) in enumerate(self.stars):
             px = int((960.0 * sx + 15.0 * t * z) % 960)
-            py = int(540.0 * sy_f)
-            cv2.circle(a, (px, py), 1, (int(125 * z + 18), int(106 * z + 12), int(76 * z + 8)), -1)
+            py = int((540.0 * sy_f - (12.0 * t * z if idx_s % 5 == 0 else 0.0)) % 540)
+            if idx_s % 11 == 0:
+                pulse = 0.55 + 0.45 * math.sin(t * 2.6 + idx_s)
+                col_e = BGR_MINT if idx_s % 22 == 0 else BGR_CYAN
+                ec = tuple(int(c * 0.48 * pulse) for c in col_e)
+                cv2.circle(gl, (px, py), 2 if z < 0.7 else 3, ec, -1, cv2.LINE_AA)
+            else:
+                cv2.circle(a, (px, py), 1, (int(125 * z + 18), int(106 * z + 12), int(76 * z + 8)), -1)
 
         bloom = cv2.GaussianBlur(gl, (15, 15), 4)
         combined = cv2.add(a, cv2.add(gl, bloom))
         return cv2.resize(combined, (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+# ---------------------------------------------------------------------------
+# Cinematic Sci-Fi Transitions & Luminous FX Helpers
+# ---------------------------------------------------------------------------
+def draw_energy_bar(
+    frame: np.ndarray,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    fill_w: int,
+    col_bgr: tuple[int, int, int],
+    t: float,
+    phase: float = 0.0,
+):
+    """Chamfered luminous progress bar with track, horizontal gradient, traveling glint & white-hot tip."""
+    H_f, W_f = frame.shape[:2]
+    h = max(4, y2 - y1)
+    # Recessed dark glass track
+    t_pts = _chamfer_poly(x1, y1, x2, y2, c_main=min(10, h // 3), c_sub=3)
+    cv2.fillPoly(frame, [t_pts], (26, 18, 11), lineType=cv2.LINE_AA)
+    cv2.polylines(frame, [t_pts], True, (70, 56, 40), 1, cv2.LINE_AA)
+    if fill_w <= 6:
+        return
+    fx2 = min(x2, x1 + fill_w)
+    fx1, fy1, fy2 = max(0, x1), max(0, y1), min(H_f, y2)
+    fx2 = min(W_f, fx2)
+    bw, bh = fx2 - fx1, fy2 - fy1
+    if bw < 6 or bh < 4:
+        return
+    cb = np.array(col_bgr, dtype=np.float32)
+    xn = np.linspace(0.0, 1.0, bw, dtype=np.float32)[None, :]
+    yn = np.linspace(0.0, 1.0, bh, dtype=np.float32)[:, None]
+    # Rich horizontal power ramp + vertical glossy highlight + moving specular pulse
+    ramp = 0.45 + 0.55 * xn
+    gloss = 0.85 + 0.25 * np.exp(-((yn - 0.25) ** 2) / 0.06)
+    glint_pos = ((t * 0.65 + phase) % 1.45) - 0.2
+    glint = np.exp(-((xn - glint_pos) ** 2) / 0.008) * 0.48
+    tip = np.exp(-((xn - 1.0) ** 2) / 0.0025) * 0.65
+    bar = np.clip(cb[None, None, :] * (ramp * gloss)[:, :, None] + (glint + tip)[:, :, None] * 255.0, 0, 255).astype(np.uint8)
+    f_pts = _chamfer_poly(fx1, fy1, fx2, fy2, c_main=min(10, bh // 3), c_sub=3)
+    fm = np.zeros((bh, bw), dtype=np.uint8)
+    cv2.fillPoly(fm, [f_pts - np.array([[fx1, fy1]], dtype=np.int32)], 255, lineType=cv2.LINE_AA)
+    m3 = (fm.astype(np.float32) / 255.0)[:, :, None]
+    roi = frame[fy1:fy2, fx1:fx2].astype(np.float32)
+    frame[fy1:fy2, fx1:fx2] = (roi * (1.0 - m3) + bar.astype(np.float32) * m3).astype(np.uint8)
+    # Soft bloom flare at leading edge
+    gx1 = max(0, fx2 - 18)
+    gy1 = max(0, fy1 - 8)
+    gx2 = min(W_f, fx2 + 18)
+    gy2 = min(H_f, fy2 + 8)
+    if gx2 > gx1 + 4 and gy2 > gy1 + 4:
+        g = np.zeros((gy2 - gy1, gx2 - gx1, 3), dtype=np.uint8)
+        cx_g = fx2 - gx1 - 2
+        cv2.line(g, (cx_g, max(0, fy1 - gy1)), (cx_g, min(gy2 - gy1 - 1, fy2 - gy1)), (240, 252, 255), 3, cv2.LINE_AA)
+        gb = cv2.GaussianBlur(g, (0, 0), 5.0)
+        frame[gy1:gy2, gx1:gx2] = cv2.add(frame[gy1:gy2, gx1:gx2], gb)
+
+
+def apply_beat_laser_sweep(frame: np.ndarray, bp_norm: float, col_bgr: tuple[int, int, int]):
+    """Diagonal glowing plasma laser sweep for fast in-scene beat reveals."""
+    p = ease_out(bp_norm)
+    cut = int((W + H * 0.32) * p)
+    # Draw diagonal glowing plasma beam at the sweep seam
+    x_top = cut
+    x_bot = int(cut - H * 0.32)
+    poly_hide = np.array([[x_top, 0], [W, 0], [W, H], [max(0, x_bot), H]], dtype=np.int32)
+    if x_top < W or x_bot < W:
+        cv2.fillPoly(frame, [poly_hide], BGR_HEADER)
+    beam = np.zeros((H // 2, W // 2, 3), dtype=np.uint8)
+    cv2.line(beam, (x_top // 2, 0), (x_bot // 2, H // 2), col_bgr, 8, cv2.LINE_AA)
+    cv2.line(beam, (x_top // 2, 0), (x_bot // 2, H // 2), (245, 252, 255), 2, cv2.LINE_AA)
+    bloom = cv2.GaussianBlur(beam, (0, 0), 7.5)
+    up = cv2.resize(cv2.add(beam, bloom), (W, H), interpolation=cv2.INTER_LINEAR)
+    np.copyto(frame, cv2.add(frame, up))
+
+
+def apply_cinematic_transition(
+    prev_f: np.ndarray,
+    cur_f: np.ndarray,
+    p: float,
+    style: str,
+    col_bgr: tuple[int, int, int] = BGR_MINT,
+) -> np.ndarray:
+    """Blend outgoing scene into incoming scene using high-impact sci-fi motion transitions."""
+    p = max(0.0, min(1.0, p))
+    e = ease_io(p)
+
+    if style == 'diag_laser':
+        # Angled plasma laser slices diagonally across the frame with glowing bloom seam
+        half_w, half_h = W // 2, H // 2
+        yy, xx = np.mgrid[0:half_h, 0:half_w].astype(np.float32)
+        sweep = xx + 0.30 * yy
+        cut = (half_w + 0.30 * half_h) * e
+        mask_half = np.clip((cut - sweep + 14.0) / 28.0, 0.0, 1.0)
+        mask = cv2.resize(mask_half, (W, H), interpolation=cv2.INTER_LINEAR)[:, :, None]
+        out = (prev_f.astype(np.float32) * (1.0 - mask) + cur_f.astype(np.float32) * mask).astype(np.uint8)
+        # Luminous plasma beam along the cut
+        beam_half = np.zeros((half_h, half_w, 3), dtype=np.uint8)
+        x_t = int(cut)
+        x_b = int(cut - 0.30 * half_h)
+        cv2.line(beam_half, (x_t, 0), (x_b, half_h), col_bgr, 7, cv2.LINE_AA)
+        cv2.line(beam_half, (x_t, 0), (x_b, half_h), (248, 254, 255), 2, cv2.LINE_AA)
+        bloom = cv2.GaussianBlur(beam_half, (0, 0), 8.0)
+        up = cv2.resize(cv2.add(beam_half, bloom), (W, H), interpolation=cv2.INTER_LINEAR)
+        return cv2.add(out, up)
+
+    if style == 'glitch_rgb':
+        # Cyber scanline glitch slices + chromatic RGB aberration peaking at midpoint
+        out = cv2.addWeighted(prev_f, 1.0 - e, cur_f, e, 0.0)
+        intensity = math.sin(p * math.pi)  # 0 -> 1 -> 0
+        shift = int(round(16 * intensity))
+        if shift >= 2:
+            # RGB chromatic split (shift Blue left, Red right)
+            res = out.copy()
+            res[:, :-shift, 0] = out[:, shift:, 0]
+            res[:, shift:, 2] = out[:, :-shift, 2]
+            # Fast horizontal cyber glitch slices
+            rng = np.random.default_rng(int(p * 1000) + 17)
+            for _ in range(9):
+                sy = int(rng.integers(60, H - 140))
+                sh = int(rng.integers(14, 58))
+                dx = int(rng.integers(-48, 49) * intensity)
+                if dx != 0:
+                    res[sy:sy + sh] = np.roll(res[sy:sy + sh], dx, axis=1)
+            # Subtle glowing scan flash lines
+            for _ in range(4):
+                ly = int(rng.integers(80, H - 100))
+                cv2.line(res, (0, ly), (W, ly), col_bgr, 2)
+            return res
+        return out
+
+    if style == 'zoom_burst':
+        # Dynamic camera punch warp (outgoing scales up, incoming locks in from 0.94 -> 1.0) + optical bloom flash
+        s_out = 1.0 + 0.08 * e
+        s_in = 0.94 + 0.06 * e
+        M_out = cv2.getRotationMatrix2D((W * 0.5, H * 0.5), 0.0, s_out)
+        M_in = cv2.getRotationMatrix2D((W * 0.5, H * 0.5), 0.0, s_in)
+        w_out = cv2.warpAffine(prev_f, M_out, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        w_in = cv2.warpAffine(cur_f, M_in, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        out = cv2.addWeighted(w_out, 1.0 - e, w_in, e, 0.0)
+        flash = (math.sin(p * math.pi) ** 2) * 0.32
+        if flash > 0.01:
+            tint = np.empty_like(out)
+            tint[:] = tuple(int(c * flash) for c in col_bgr)
+            out = cv2.add(out, tint)
+        return out
+
+    # Default: 'shutter_split' — twin glowing HUD laser rails part symmetrically from center
+    half_gap = int((W * 0.5 + 16) * e)
+    cx = W // 2
+    xL = max(0, cx - half_gap)
+    xR = min(W, cx + half_gap)
+    out = prev_f.copy()
+    if xR > xL:
+        out[:, xL:xR] = cur_f[:, xL:xR]
+    beam_half = np.zeros((H // 2, W // 2, 3), dtype=np.uint8)
+    for bx in (xL // 2, xR // 2):
+        if 0 <= bx < W // 2:
+            cv2.line(beam_half, (bx, 0), (bx, H // 2), col_bgr, 6, cv2.LINE_AA)
+            cv2.line(beam_half, (bx, 0), (bx, H // 2), (245, 252, 255), 2, cv2.LINE_AA)
+    bloom = cv2.GaussianBlur(beam_half, (0, 0), 7.5)
+    up = cv2.resize(cv2.add(beam_half, bloom), (W, H), interpolation=cv2.INTER_LINEAR)
+    return cv2.add(out, up)
 
 
 # ---------------------------------------------------------------------------
@@ -396,18 +768,51 @@ def map_norm_rect(norm_rect, cam, ox: int, oy: int, vw_px: int, vh_px: int):
     )
 
 
-def place_framed_ui(frame: np.ndarray, shot: np.ndarray, vx: int, vy: int, accent_bgr: tuple[int, int, int]):
+def place_framed_ui(
+    frame: np.ndarray,
+    shot: np.ndarray,
+    vx: int,
+    vy: int,
+    accent_bgr: tuple[int, int, int],
+    t: float = 0.0,
+    chamfer: int = 16,
+    phase: float = 0.0,
+):
+    """Place a live Web UI viewport inside a chamfered glass chassis with animated orbiting laser border."""
     vh, vw = shot.shape[:2]
-    # Subtle drop shadow around the UI viewport so the animated 3D wireframe glows around it
-    blend_rect(frame, vx - 8, vy - 8, vx + vw + 8, vy + vh + 8, (6, 4, 2), 0.72)
-    frame[vy:vy + vh, vx:vx + vw] = shot
-    cv2.rectangle(frame, (vx - 2, vy - 2), (vx + vw + 1, vy + vh + 1), accent_bgr, 2, cv2.LINE_AA)
-    # Sleek corner accent ticks
-    bl = 22
-    cv2.line(frame, (vx - 4, vy + bl), (vx - 4, vy - 4), accent_bgr, 3, cv2.LINE_AA)
-    cv2.line(frame, (vx - 4, vy - 4), (vx + bl, vy - 4), accent_bgr, 3, cv2.LINE_AA)
-    cv2.line(frame, (vx + vw - bl, vy + vh + 4), (vx + vw + 4, vy + vh + 4), accent_bgr, 3, cv2.LINE_AA)
-    cv2.line(frame, (vx + vw + 4, vy + vh - bl), (vx + vw + 4, vy + vh + 4), accent_bgr, 3, cv2.LINE_AA)
+    H_f, W_f = frame.shape[:2]
+    x1, y1, x2, y2 = vx, vy, vx + vw, vy + vh
+
+    # Soft dark ambient chassis drop shadow around the chamfered viewport
+    shadow_pts = _chamfer_poly(x1 - 7, y1 - 7, x2 + 7, y2 + 7, c_main=chamfer + 4, c_sub=max(5, chamfer // 2))
+    sx1, sy1 = max(0, x1 - 8), max(0, y1 - 8)
+    sx2, sy2 = min(W_f, x2 + 8), min(H_f, y2 + 8)
+    if sx2 > sx1 and sy2 > sy1:
+        sm = np.zeros((sy2 - sy1, sx2 - sx1), dtype=np.uint8)
+        cv2.fillPoly(sm, [shadow_pts - np.array([[sx1, sy1]], dtype=np.int32)], 255, lineType=cv2.LINE_AA)
+        sf = (sm.astype(np.float32) / 255.0) * 0.72
+        sroi = frame[sy1:sy2, sx1:sx2].astype(np.float32)
+        frame[sy1:sy2, sx1:sx2] = (sroi * (1.0 - sf[:, :, None]) + np.array([6.0, 4.0, 2.0]) * sf[:, :, None]).astype(np.uint8)
+
+    # Mask the screenshot cleanly into the chamfered polygon silhouette (fast C++ copyTo — zero float32 allocs)
+    pts = _chamfer_poly(x1, y1, x2, y2, c_main=chamfer, c_sub=max(4, chamfer // 3))
+    ux1, uy1 = max(0, x1), max(0, y1)
+    ux2, uy2 = min(W_f, x2), min(H_f, y2)
+    if ux2 > ux1 and uy2 > uy1:
+        um = np.zeros((uy2 - uy1, ux2 - ux1), dtype=np.uint8)
+        cv2.fillPoly(um, [pts - np.array([[ux1, uy1]], dtype=np.int32)], 255)
+        shot_crop = shot[uy1 - y1:uy2 - y1, ux1 - x1:ux2 - x1].copy()
+        # Subtle glass top-edge glare inside the viewport (tiny 20px strip only)
+        top_h = min(20, uy2 - uy1)
+        if top_h > 2:
+            gl = np.linspace(0.10, 0.0, top_h, dtype=np.float32)[:, None, None]
+            strip = shot_crop[:top_h].astype(np.float32)
+            shot_crop[:top_h] = np.clip(strip + gl * (np.array(accent_bgr, dtype=np.float32) * 0.5 + 110.0), 0, 255).astype(np.uint8)
+        cv2.copyTo(shot_crop, um, frame[uy1:uy2, ux1:ux2])
+
+    # Animated orbiting laser border + CNC corner bevel caps around the screenshot chassis
+    outer_pts = _chamfer_poly(x1 - 2, y1 - 2, x2 + 2, y2 + 2, c_main=chamfer + 1, c_sub=max(4, chamfer // 3))
+    _draw_energy_border(frame, outer_pts, accent_bgr, t=t, alpha=1.0, phase=phase, comet_len=0.18, speed=0.19)
 
 
 def draw_spotlight(
@@ -431,25 +836,25 @@ def draw_spotlight(
         blend_rect(frame, bx1, y2, bx2, by2, (8, 5, 3), dim_alpha)
         blend_rect(frame, bx1, y1, x1, y2, (8, 5, 3), dim_alpha)
         blend_rect(frame, x2, y1, bx2, y2, (8, 5, 3), dim_alpha)
-    # Glowing border + corner targeting brackets
-    cv2.rectangle(frame, (x1, y1), (x2, y2), color_bgr, 2, cv2.LINE_AA)
-    bl = 26
+    # Animated energy-trace targeting reticle around the spotlight area
+    spts = _chamfer_poly(x1, y1, x2, y2, c_main=14, c_sub=5)
+    _draw_energy_border(frame, spts, color_bgr, t=t, alpha=1.0, phase=0.25, comet_len=0.20, speed=0.26)
+    bl = 24
     for (p1, p2, p3) in [
         ((x1, y1 + bl), (x1, y1), (x1 + bl, y1)),
         ((x2 - bl, y1), (x2, y1), (x2, y1 + bl)),
         ((x1, y2 - bl), (x1, y2), (x1 + bl, y2)),
         ((x2 - bl, y2), (x2, y2), (x2, y2 - bl)),
     ]:
-        cv2.line(frame, p1, p2, color_bgr, 4, cv2.LINE_AA)
-        cv2.line(frame, p2, p3, color_bgr, 4, cv2.LINE_AA)
+        cv2.line(frame, p1, p2, color_bgr, 3, cv2.LINE_AA)
+        cv2.line(frame, p2, p3, color_bgr, 3, cv2.LINE_AA)
     if label:
         m3, _ = _render_word_mask(label, 18, color_bgr, True)
-        lw = m3.shape[1] + 28
+        lw = m3.shape[1] + 34
         lx = min(bx2 - lw - 8, max(bx1 + 8, x1 + 8))
-        ly = max(by1 + 8, y1 - 38)
-        blend_rect(frame, lx, ly, lx + lw, ly + 32, (16, 10, 6), 0.92)
-        cv2.rectangle(frame, (lx, ly), (lx + lw, ly + 32), color_bgr, 2, cv2.LINE_AA)
-        draw_text(frame, label, lx + 14, ly + 7, 18, color_bgr, mono=True)
+        ly = max(by1 + 8, y1 - 40)
+        draw_panel_box(frame, lx, ly, lx + lw, ly + 34, color_bgr, fill_alpha=0.92, accent_bar=False, t=t, chamfer=10, phase=0.5)
+        draw_text(frame, label, lx + 16, ly + 8, 18, color_bgr, mono=True)
 
 
 def draw_stat_card(
@@ -463,15 +868,17 @@ def draw_stat_card(
     sub: str,
     col: tuple[int, int, int],
     reveal: float,
+    t: float = 0.0,
+    phase: float = 0.0,
 ):
     if reveal <= 0.02:
         return
     e = ease_out(reveal)
     rx = int(x + (1.0 - e) * 48)
-    draw_panel_box(frame, rx, y, rx + w, y + h, col, fill_alpha=0.90 * e, accent_bar=True)
-    draw_text(frame, kicker, rx + 22, y + 16, 18, BGR_MUTED, mono=True, alpha=e)
-    draw_text(frame, val, rx + 22, y + 44, 48, col, mono=False, alpha=e)
-    draw_text(frame, sub, rx + 22, y + 102, 18, BGR_WHITE, mono=True, alpha=e)
+    draw_panel_box(frame, rx, y, rx + w, y + h, col, fill_alpha=0.90 * e, accent_bar=True, t=t, chamfer=18, phase=phase)
+    draw_text(frame, kicker, rx + 24, y + 16, 18, BGR_MUTED, mono=True, alpha=e)
+    draw_text(frame, val, rx + 24, y + 44, 48, col, mono=False, alpha=e)
+    draw_text(frame, sub, rx + 24, y + 102, 18, BGR_WHITE, mono=True, alpha=e)
 
 
 def draw_windows_logo(frame: np.ndarray, cx: int, cy: int, size: int, reveal: float, t: float):
@@ -586,15 +993,15 @@ def draw_dual_os_badge(frame: np.ndarray, x: int, y: int, w: int, h: int, reveal
         return
     e = ease_out(reveal)
     rx = int(x + (1.0 - e) * 44)
-    draw_panel_box(frame, rx, y, rx + w, y + h, BGR_MINT, fill_alpha=0.90 * e, accent_bar=True)
-    icon_sz = 46 if compact else 64
+    draw_panel_box(frame, rx, y, rx + w, y + h, BGR_MINT, fill_alpha=0.90 * e, accent_bar=True, t=t, chamfer=16, phase=0.15)
+    icon_sz = 44 if compact else 60
     cy = y + h // 2
     draw_windows_logo(frame, rx + 54, cy, icon_sz, reveal, t)
-    draw_text(frame, '+', rx + (104 if compact else 116), cy - 18, 30, BGR_MUTED, mono=True, align=0.5, alpha=e)
-    draw_linux_tux_logo(frame, rx + (154 if compact else 174), cy, icon_sz + 8, max(0.0, (reveal - 0.15) / 0.85), t)
-    tx = rx + (206 if compact else 232)
-    draw_text(frame, 'WINDOWS & LINUX', tx, y + (18 if compact else 22), 26 if compact else 32, BGR_WHITE, alpha=e)
-    draw_text(frame, 'Setup.cmd · ./setup.sh · NVIDIA / AMD / Intel', tx, y + (54 if compact else 64), 16 if compact else 18, BGR_MINT, mono=True, alpha=e)
+    draw_text(frame, '+', rx + (102 if compact else 112), cy - 18, 28, BGR_MUTED, mono=True, align=0.5, alpha=e)
+    draw_linux_tux_logo(frame, rx + (150 if compact else 168), cy, icon_sz + 8, max(0.0, (reveal - 0.15) / 0.85), t)
+    tx = rx + (200 if compact else 224)
+    draw_text(frame, 'WINDOWS & LINUX', tx, y + (16 if compact else 22), 25 if compact else 32, BGR_WHITE, alpha=e)
+    draw_text(frame, 'Setup.cmd · ./setup.sh · NVIDIA / AMD / Intel', tx, y + (52 if compact else 64), 14 if compact else 16, BGR_MINT, mono=True, alpha=e)
 
 
 def draw_spinning_gpu(frame: np.ndarray, cx: int, cy: int, t: float, label: str, vram_txt: str, col: tuple[int, int, int]):
@@ -820,7 +1227,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   NVIDIA · AMD · INTEL',
                       100, 218, 23, BGR_MINT, mono=True, alpha=tp)
             # Animated Windows 4-pane + Linux Tux dual-platform card at top right!
-            draw_dual_os_badge(frame, W - 700, 118, 608, 118, min(1.0, bp / 0.35), gt, compact=False)
+            draw_dual_os_badge(frame, W - 790, 116, 694, 118, min(1.0, bp / 0.35), gt, compact=False)
             previews = [
                 ('VIBE CODE  ·  DARK WORKSPACE', assets['vibe'], BGR_MINT),
                 ('TELEMETRY OPS  ·  LIVE GPUs', assets['ops'], BGR_CYAN),
@@ -833,17 +1240,15 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 if rp <= 0.01:
                     continue
                 cx = x0 + idx * (cw + gap)
-                cy = 320 + int((1.0 - rp) * 65)
+                cy = 318 + int((1.0 - rp) * 65)
                 shot, _ = warp_ui_window(img_bgr, 0.50, 0.48, 1.02 + 0.08 * bp, cw, ch)
-                place_framed_ui(frame, shot, cx, cy, col)
-                blend_rect(frame, cx, cy + ch + 10, cx + cw, cy + ch + 54, (18, 12, 7), 0.90)
-                cv2.rectangle(frame, (cx, cy + ch + 10), (cx + cw, cy + ch + 54), col, 2, cv2.LINE_AA)
-                draw_text(frame, lbl, cx + cw // 2, cy + ch + 21, 20, col, mono=True, align=0.5, alpha=rp)
-            # Crisp horizontal wipe into Beat 2
-            if bp < 0.10:
-                wx = int(W * ease_out(bp / 0.10))
-                frame[:, wx:W] = BGR_HEADER
-                cv2.line(frame, (wx, 0), (wx, H), BGR_MINT, 3, cv2.LINE_AA)
+                place_framed_ui(frame, shot, cx, cy, col, t=gt, chamfer=16, phase=idx * 0.33)
+                draw_panel_box(frame, cx, cy + ch + 12, cx + cw, cy + ch + 58, col, fill_alpha=0.90 * rp,
+                               accent_bar=False, t=gt, chamfer=12, phase=idx * 0.33 + 0.15)
+                draw_text(frame, lbl, cx + cw // 2, cy + ch + 24, 20, col, mono=True, align=0.5, alpha=rp)
+            # Glowing diagonal plasma sweep into Beat 2
+            if bp < 0.11:
+                apply_beat_laser_sweep(frame, bp / 0.11, BGR_MINT)
             return frame
 
         # Beat 3 (67..100%): Animated Hero Metric Cards (Our Test Bench vs Run Your Own Tests)
@@ -864,14 +1269,13 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             rp = ease_out((bp - idx * 0.10) / 0.26)
             cx = x0 + idx * (cw + gap)
             cy = 400 + int((1 - rp) * 44)
-            draw_panel_box(frame, cx, cy, cx + cw, cy + ch, col, fill_alpha=0.86 * rp, accent_bar=True)
-            draw_text(frame, k, cx + 22, cy + 24, 18, BGR_MUTED, mono=True, alpha=rp)
-            draw_text(frame, val, cx + 22, cy + 64, 52, col, mono=False, alpha=rp)
-            draw_text(frame, sub, cx + 22, cy + 148, 19, BGR_WHITE, mono=True, alpha=rp)
-        if bp < 0.10:
-            wx = int(W * ease_out(bp / 0.10))
-            frame[:, wx:W] = BGR_HEADER
-            cv2.line(frame, (wx, 0), (wx, H), BGR_CYAN, 3, cv2.LINE_AA)
+            draw_panel_box(frame, cx, cy, cx + cw, cy + ch, col, fill_alpha=0.88 * rp,
+                           accent_bar=True, t=gt, chamfer=20, phase=idx * 0.24)
+            draw_text(frame, k, cx + 26, cy + 24, 18, BGR_MUTED, mono=True, alpha=rp)
+            draw_text(frame, val, cx + 26, cy + 64, 52, col, mono=False, alpha=rp)
+            draw_text(frame, sub, cx + 26, cy + 148, 17, BGR_WHITE, mono=True, alpha=rp)
+        if bp < 0.11:
+            apply_beat_laser_sweep(frame, bp / 0.11, BGR_CYAN)
         return frame
 
     # SCENE 1: Vibe Code & Embedded Coding Workspace (with animated Windows + Linux badge)
@@ -890,14 +1294,14 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             lbl = 'MODEL & WORKSPACE CONTROL  ·  SAFE BACKUP CONFIG SYNC'
             col = BGR_CYAN
         shot, cam = warp_ui_window(assets['vibe'], cx, cy, zm, vw, vh)
-        place_framed_ui(frame, shot, vx, vy, col)
+        place_framed_ui(frame, shot, vx, vy, col, t=gt, chamfer=16, phase=0.10)
         rect = map_norm_rect(rect_n, cam, vx, vy, vw, vh)
         draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.48, gt, lbl)
         if p < 0.45:
-            draw_dual_os_badge(frame, W - 570, 134, 480, 96, min(1.0, p / 0.18), gt, compact=True)
+            draw_dual_os_badge(frame, W - 670, 134, 594, 96, min(1.0, p / 0.18), gt, compact=True)
         elif p > 0.60:
             draw_stat_card(frame, W - 540, 150, 445, 136, 'SAFE CONFIG SYNC', 'AUTO BACKUP',
-                           'Preserves existing configs & credentials', BGR_CYAN, (p - 0.60) / 0.16)
+                           'Preserves existing configs & credentials', BGR_CYAN, (p - 0.60) / 0.16, t=gt, phase=0.3)
         return frame
 
     # SCENE 2: Dual-GPU & Basalt 1M Telemetry
@@ -918,19 +1322,19 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             lbl = 'BASALT 1M ENGINE  ·  93.1 DECODE  ·  140.9 PREFILL'
             col = BGR_MINT
         shot, cam = warp_ui_window(assets['vibe'], cx, cy, zm, ui_w, vh)
-        place_framed_ui(frame, shot, vx, vy, col)
+        place_framed_ui(frame, shot, vx, vy, col, t=gt, chamfer=16, phase=0.0)
         rect = map_norm_rect(rect_n, cam, vx, vy, ui_w, vh)
         draw_spotlight(frame, rect, (vx, vy, vx + ui_w, vy + vh), col, 0.46, gt, lbl)
         rx = vx + ui_w + 34
         rw = vw - ui_w - 34
         draw_stat_card(frame, rx, vy + 24, rw, 146, 'AUTO-DETECTED ON OUR RIG', '21.7 / 24 GB',
-                       'Works with 1 GPU or multi-GPU setups', BGR_CYAN, p / 0.18)
+                       'Works with 1 GPU or multi-GPU setups', BGR_CYAN, p / 0.18, t=gt, phase=0.05)
         draw_stat_card(frame, rx, vy + 200, rw, 146, 'LIVE SESSION THROUGHPUT', '93.1 tok/s',
-                       '140.9 tok/s Prefill  ·  63.7% MTP Accept', BGR_MINT, (p - 0.32) / 0.18)
+                       '140.9 tok/s Prefill  ·  63.7% MTP Accept', BGR_MINT, (p - 0.32) / 0.18, t=gt, phase=0.30)
         draw_stat_card(frame, rx, vy + 376, rw, 146, 'EXPERT ROUTING & KV CACHE', '67% / 33%',
-                       'VRAM / Peer Split  ·  q4_0 KV (1M Cap)', BGR_ORANGE, (p - 0.54) / 0.18)
+                       'VRAM / Peer Split  ·  q4_0 KV (1M Cap)', BGR_ORANGE, (p - 0.54) / 0.18, t=gt, phase=0.55)
         draw_stat_card(frame, rx, vy + 552, rw, 146, 'NATIVE CONTROLS', 'TRIM RAM + UI',
-                       'One-click /v1/trim & live /api/monitor', BGR_CYAN, (p - 0.72) / 0.18)
+                       'One-click /v1/trim & live /api/monitor', BGR_CYAN, (p - 0.72) / 0.18, t=gt, phase=0.80)
         return frame
 
     # SCENE 3: OpenCode Remote Cloud Telemetry
@@ -940,27 +1344,26 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
         e = ease_io(min(1.0, p / 0.55))
         cx, cy, zm = lerp(0.28, 0.19, e), lerp(0.75, 0.85, e), lerp(1.30, 1.85, e)
         shot, cam = warp_ui_window(assets['vibe'], cx, cy, zm, ui_w, vh)
-        place_framed_ui(frame, shot, vx, vy, BGR_CYAN)
+        place_framed_ui(frame, shot, vx, vy, BGR_CYAN, t=gt, chamfer=16, phase=0.12)
         rect = map_norm_rect((0.006, 0.702, 0.332, 0.995), cam, vx, vy, ui_w, vh)
         draw_spotlight(frame, rect, (vx, vy, vx + ui_w, vy + vh), BGR_CYAN, 0.45, gt, 'LOCAL + CLOUD SESSION TELEMETRY  ·  UNIFIED VIEW')
         # Right-hand animated comparison bars floating over the 3D wireframe mesh
         cp = ease_out((p - 0.18) / 0.32)
         rx = vx + ui_w + 36
         rw = vw - ui_w - 36
-        draw_panel_box(frame, rx, vy + 60, rx + rw, vy + 600, BGR_CYAN, fill_alpha=0.82 * cp, accent_bar=True)
-        draw_text(frame, 'LOCAL + REMOTE CLOUD IN ONE COCKPIT', rx + 28, vy + 88, 24, BGR_CYAN, mono=True, alpha=cp)
+        draw_panel_box(frame, rx, vy + 60, rx + rw, vy + 600, BGR_CYAN, fill_alpha=0.86 * cp, accent_bar=True, t=gt, chamfer=20, phase=0.2)
+        draw_text(frame, 'LOCAL + REMOTE CLOUD IN ONE COCKPIT', rx + 30, vy + 88, 24, BGR_CYAN, mono=True, alpha=cp)
         bars = [
             ('REMOTE  /  nemotron-3.5-lightning-free', 624.3, 660.0, '624.3 tok/s  ·  1.52s latency  ·  98.8% tool ok', BGR_CYAN),
             ('LOCAL   /  Qwen4-35B-A3B (Basalt 1M)', 103.0, 660.0, '103.0 tok/s  ·  2× RTX 3060  ·  100% Private', BGR_MINT),
         ]
         for idx, (name, val, vmax, meta, col) in enumerate(bars):
             by = vy + 168 + idx * 164
-            draw_text(frame, name, rx + 28, by, 22, BGR_WHITE, mono=True, alpha=cp)
-            cv2.rectangle(frame, (rx + 28, by + 38), (rx + rw - 28, by + 84), (36, 28, 18), -1)
-            fw = max(16, int((rw - 56) * (val / vmax) * cp))
-            cv2.rectangle(frame, (rx + 28, by + 38), (rx + 28 + fw, by + 84), col, -1)
-            draw_text(frame, meta, rx + 28, by + 98, 20, col, mono=True, alpha=cp)
-        draw_text(frame, 'TODAY CACHE READ: 19.2M TOKENS   ·   SESSION COST: $0.00', rx + 28, vy + 528, 21, BGR_ORANGE, mono=True, alpha=cp)
+            draw_text(frame, name, rx + 30, by, 22, BGR_WHITE, mono=True, alpha=cp)
+            fw = max(16, int((rw - 60) * (val / vmax) * cp))
+            draw_energy_bar(frame, rx + 30, by + 38, rx + rw - 30, by + 84, fw, col, gt, phase=idx * 0.45)
+            draw_text(frame, meta, rx + 30, by + 98, 20, col, mono=True, alpha=cp)
+        draw_text(frame, 'TODAY CACHE READ: 19.2M TOKENS   ·   SESSION COST: $0.00', rx + 30, vy + 528, 21, BGR_ORANGE, mono=True, alpha=cp)
         return frame
 
     # SCENE 4: Live Benchmark Arena (3-stage: Live Streaming -> Completed UI -> Full 3D Wireframe Bar Chart!)
@@ -970,7 +1373,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             e = ease_io(p / 0.36)
             cx, cy, zm = lerp(0.50, 0.56, e), lerp(0.45, 0.34, e), lerp(1.00, 1.24, e)
             shot, cam = warp_ui_window(assets['bench_live'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_ORANGE)
+            place_framed_ui(frame, shot, vx, vy, BGR_ORANGE, t=gt, chamfer=16, phase=0.05)
             rect = map_norm_rect((0.264, 0.058, 0.994, 0.742), cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_ORANGE, 0.42, gt, 'LIVE BENCHMARK STREAMING  ·  101.9 TOK/S  ·  147W + 80W')
             return frame
@@ -979,7 +1382,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             e = ease_io((p - 0.36) / 0.30)
             cx, cy, zm = lerp(0.54, 0.58, e), lerp(0.40, 0.34, e), lerp(1.04, 1.18, e)
             shot, cam = warp_ui_window(assets['bench_done'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_MINT)
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.35)
             rect = map_norm_rect((0.264, 0.058, 0.994, 0.742), cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.38, gt, 'THROUGHPUT & TTFT STRESS BENCH  ·  100% (3/3)  ·  103.0 TOK/S MEAN')
             return frame
@@ -1005,12 +1408,13 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 draw_text(frame, lab, 100, ry + 12, 27, BGR_WHITE, mono=True)
                 f = ease_out((bt - idx * 0.11) / 0.36)
                 bw = int(1200 * (val / 125.0) * f)
-                if bw > 2:
-                    cv2.rectangle(frame, (520, ry), (520 + bw, ry + 52), col, -1)
+                draw_energy_bar(frame, 520, ry, 1720, ry + 52, bw, col, gt, phase=idx * 0.25)
                 if f > 0.05:
                     draw_text(frame, f'{val * f:.1f}', 542 + bw, ry + 1, 46, col)
                     draw_text(frame, note, 668 + bw, ry + 16, 22, BGR_MUTED, mono=True, alpha=f)
             draw_text(frame, 'OUR TEST RUN (TEMP 0, q4_0 KV)   /   RESULTS VARY BY YOUR GPU, MODEL & BACKEND', 100, 848, 24, BGR_WHITE, mono=True)
+            if bt < 0.11:
+                apply_beat_laser_sweep(frame, bt / 0.11, BGR_MINT)
             return frame
 
     # SCENE 5: Telemetry Ops + Animated Spinning Dual-GPU MiniMax H3 Handoff
@@ -1020,7 +1424,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             e = ease_io(p / 0.50)
             cx, cy, zm = lerp(0.46, 0.62, e), lerp(0.46, 0.32, e), lerp(1.00, 1.24, e)
             shot, cam = warp_ui_window(assets['ops'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_MINT)
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.2)
             rect = map_norm_rect((0.260, 0.056, 0.735, 0.300), cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.40, gt, 'TELEMETRY OPS  ·  3-COLUMN MISSION CONTROL WALL')
             return frame
@@ -1028,7 +1432,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             # Split: Top live H3 Panel zoom + Bottom animated spinning Dual-GPU Handoff over 3D wireframe!
             hp = (p - 0.50) / 0.50
             shot, cam = warp_ui_window(assets['ops'], 0.84, 0.34, 1.55, vw, 370)
-            place_framed_ui(frame, shot, vx, vy, BGR_CYAN)
+            place_framed_ui(frame, shot, vx, vy, BGR_CYAN, t=gt, chamfer=16, phase=0.45)
             rect = map_norm_rect((0.738, 0.305, 0.996, 0.445), cam, vx, vy, vw, 370)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + 370), BGR_CYAN, 0.42, gt, 'MINIMAX H3 GPU HANDOFF  ·  COMFYUI 8191 / 8192')
             # Animated Dual-GPU cards + moving PCIe/Handoff flow packets
@@ -1040,7 +1444,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 cv2.line(frame, (635, ly), (1285, ly), BGR_BORDER, 2, cv2.LINE_AA)
                 px = 635 + int(610 * ((gt * 0.75 + k * 0.18) % 1.0))
                 cv2.rectangle(frame, (px, ly - 4), (px + 38, ly + 4), BGR_MINT if k % 2 == 0 else BGR_CYAN, -1)
-            draw_panel_box(frame, 745, 560, 1175, 622, BGR_MINT, fill_alpha=0.90, accent_bar=False)
+            draw_panel_box(frame, 745, 560, 1175, 622, BGR_MINT, fill_alpha=0.90, accent_bar=False, t=gt, chamfer=14, phase=0.5)
             draw_text(frame, 'SAFE VRAM HANDOFF  ·  ZERO OOM', 960, 578, 22, BGR_MINT, mono=True, align=0.5)
             steps_txt = ['BASALT 21.7 GB', 'CHECK 8191/8192', 'FREE H3 VRAM', 'MINIMAX H3 LOCAL']
             active = int(hp * 4.2)
@@ -1057,7 +1461,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             e = ease_io(p / 0.36)
             cx, cy, zm = lerp(0.50, 0.78, e), lerp(0.36, 0.44, e), lerp(1.04, 1.36, e)
             shot, cam = warp_ui_window(assets['lab'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_MINT)
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT, t=gt, chamfer=16, phase=0.1)
             rect = map_norm_rect((0.710, 0.056, 0.995, 0.960), cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.42, gt, 'MODEL LAB  ·  130-MODEL LIBRARY + MULTI-GPU CONFIG')
         elif p < 0.74:
@@ -1075,18 +1479,23 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 lbl = 'UPDATE CENTER  ·  PROFILES & PROMPTS  ·  DIAGNOSTICS  ·  SKILLS'
                 col = BGR_CYAN
             shot, cam = warp_ui_window(assets['settings'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, col)
+            place_framed_ui(frame, shot, vx, vy, col, t=gt, chamfer=16, phase=0.4)
             rect = map_norm_rect(rect_n, cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.42, gt, lbl)
+            if sp_p < 0.09:
+                apply_beat_laser_sweep(frame, sp_p / 0.09, BGR_MINT)
         else:
-            e = ease_io((p - 0.74) / 0.26)
+            ap = (p - 0.74) / 0.26
+            e = ease_io(ap)
             cx, cy, zm = lerp(0.42, 0.30, e), lerp(0.46, 0.42, e), lerp(1.04, 1.24, e)
             shot, cam = warp_ui_window(assets['add'], cx, cy, zm, vw, vh)
-            place_framed_ui(frame, shot, vx, vy, BGR_CYAN)
+            place_framed_ui(frame, shot, vx, vy, BGR_CYAN, t=gt, chamfer=16, phase=0.7)
             rect = map_norm_rect((0.100, 0.045, 0.362, 0.835), cam, vx, vy, vw, vh)
             draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.44, gt, '+ ADD PANEL DRAWER  ·  DOCKABLE WINDOWS  ·  L / M / R / B')
             draw_stat_card(frame, W - 565, 160, 470, 140, '4 RESIZABLE DOCK ZONES', 'L · M · R · B',
-                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (p - 0.76) / 0.14)
+                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (p - 0.76) / 0.14, t=gt, phase=0.35)
+            if ap < 0.12:
+                apply_beat_laser_sweep(frame, ap / 0.12, BGR_CYAN)
         return frame
 
     # SCENE 7: Windows & Linux Animated Logos + Hardware Specs + Outro CTA
@@ -1121,7 +1530,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
     draw_linux_tux_logo(frame, 1605, 535, 114, max(0.0, (os_rev - 0.18) / 0.82), gt)
     draw_text(frame, 'WINDOWS  +  LINUX', 1535, 626, 21, BGR_MINT, mono=True, align=0.5, alpha=os_rev)
 
-    # Bottom CTA Cards
+    # Bottom CTA Cards (chamfered animated glass + orbiting laser borders)
     cp = ease_out((st - 1.35) / 0.65)
     ctas = [
         ('FREE DOWNLOAD ON GITHUB', 'AiBrainWorX-Local-AI-Control', BGR_MINT),
@@ -1132,9 +1541,9 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
     for i, (k, u, col) in enumerate(ctas):
         cx = 100 + i * (cw + gap)
         cy = 815 + int((1 - cp) * 30)
-        draw_panel_box(frame, cx, cy, cx + cw, cy + ch, col, fill_alpha=0.86 * cp, accent_bar=True)
-        draw_text(frame, k, cx + 24, cy + 20, 18, BGR_MUTED, mono=True, alpha=cp)
-        draw_text(frame, u, cx + 24, cy + 54, 34, col, alpha=cp)
+        draw_panel_box(frame, cx, cy, cx + cw, cy + ch, col, fill_alpha=0.88 * cp, accent_bar=True, t=gt, chamfer=18, phase=i * 0.33)
+        draw_text(frame, k, cx + 26, cy + 20, 18, BGR_MUTED, mono=True, alpha=cp)
+        draw_text(frame, u, cx + 26, cy + 54, 34, col, alpha=cp)
     return frame
 
 
@@ -1156,35 +1565,18 @@ def main():
     parser.add_argument('--device', default='cpu')
     parser.add_argument('--opener-image', type=Path, default=None,
                         help='Optional 16:9 hero artwork for the Qwen4-Lab style slow-zoom cinema opener.')
+    parser.add_argument('--preroll-video', type=Path, default=None,
+                        help='Optional intro/preroll MP4 prepended before Scene 0 with audio & smooth transition.')
+    parser.add_argument('--preroll-duration', type=float, default=None,
+                        help='Optional duration in seconds to trim from the start of --preroll-video.')
+    parser.add_argument('--preview-frames', type=Path, default=None,
+                        help='Render fast 1080p key-frame PNGs into this folder and exit without encoding MP4.')
     args = parser.parse_args()
 
-    if not args.ffmpeg or not Path(args.ffmpeg).is_file():
-        parser.error('FFmpeg binary not found. Pass --ffmpeg <path-to-ffmpeg.exe>.')
-
     media = args.media.resolve()
-    output = args.output.resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
 
-    print(f'[1/4] Synthesizing Kokoro-82M voiceover ({args.voice}, speed={args.speed}, device={args.device})...', flush=True)
-    segs, durs = synthesize_kokoro_48k(args.voice, args.speed, args.device)
-    voice_mono = np.concatenate(segs)
-    total_dur = len(voice_mono) / SR
-    total_frames = int(math.ceil(total_dur * FPS))
-
-    scene_starts: list[float] = []
-    cur = 0.0
-    for d in durs:
-        scene_starts.append(cur)
-        cur += d
-
-    print(f'      Total audio: {total_dur:.2f}s ({total_frames} frames @ {FPS}fps)', flush=True)
-    for sc, st_s in zip(SCENES, scene_starts):
-        mm, ss = divmod(int(st_s), 60)
-        print(f"        {mm}:{ss:02d} {sc['title']}", flush=True)
-
-    print('[2/4] Mixing harmonic dark electronic score + chimes + voice ducking...', flush=True)
-    stereo = synthesize_lab_score(len(voice_mono), voice_mono, scene_starts)
-    rms_per_frame = compute_frame_rms(voice_mono, total_frames)
+    if args.preview_frames is None and (not args.ffmpeg or not Path(args.ffmpeg).is_file()):
+        parser.error('FFmpeg binary not found. Pass --ffmpeg <path-to-ffmpeg.exe>.')
 
     def load_bgr(name: str) -> np.ndarray:
         p = media / name
@@ -1219,11 +1611,114 @@ def main():
     }
     bg_gen = AnimatedLabBackground()
 
+    if args.preview_frames is not None:
+        out_dir = args.preview_frames.resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        samples = [
+            ('preview_01_win_linux_cards.png', 0, 13.5, 26.5, 13.5),
+            ('preview_02_hero_metrics.png', 0, 22.8, 26.5, 22.8),
+            ('preview_03_telemetry_stat_cards.png', 2, 18.0, 24.5, 65.5),
+            ('preview_04_bench_chart.png', 4, 24.0, 28.0, 115.0),
+            ('preview_05_outro_cta.png', 7, 6.0, 26.0, 173.0),
+        ]
+        prev_cache = None
+        for fname, si, st_s, sd_s, gt_s in samples:
+            fr = render_scene(si, st_s, sd_s, gt_s, bg_gen, assets)
+            caps = SCENES[si]['captions']
+            cap_txt = caps[min(len(caps) - 1, int((st_s / max(0.01, sd_s)) * len(caps)))]
+            if (0 < si < len(SCENES) - 1) or (si == 0 and assets.get('opener') is not None):
+                draw_lab_chrome(fr, si, st_s, sd_s, gt_s, 0.55, assets['logo_sm'], cap_txt)
+            else:
+                blend_rect(fr, 0, H - 86, W, H, (14, 9, 5), 0.82)
+                draw_text(fr, cap_txt, W // 2, H - 64, 28, BGR_WHITE, align=0.5)
+            cv2.imwrite(str(out_dir / fname), fr)
+            if fname == 'preview_02_hero_metrics.png':
+                prev_cache = fr.copy()
+            elif fname == 'preview_03_telemetry_stat_cards.png' and prev_cache is not None:
+                tr = apply_cinematic_transition(prev_cache, fr, 0.52, 'diag_laser', BGR_MINT)
+                cv2.imwrite(str(out_dir / 'preview_06_transition_laser.png'), tr)
+        print(f'Saved preview frames to {out_dir}', flush=True)
+        return
+
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    print(f'[1/4] Synthesizing Kokoro-82M voiceover ({args.voice}, speed={args.speed}, device={args.device})...', flush=True)
+    segs, durs = synthesize_kokoro_48k(args.voice, args.speed, args.device)
+    voice_mono = np.concatenate(segs)
+    total_dur = len(voice_mono) / SR
+    total_frames = int(math.ceil(total_dur * FPS))
+
+    scene_starts: list[float] = []
+    cur = 0.0
+    for d in durs:
+        scene_starts.append(cur)
+        cur += d
+
+    print(f'      Total audio: {total_dur:.2f}s ({total_frames} frames @ {FPS}fps)', flush=True)
+    for sc, st_s in zip(SCENES, scene_starts):
+        mm, ss = divmod(int(st_s), 60)
+        print(f"        {mm}:{ss:02d} {sc['title']}", flush=True)
+
+    print('[2/4] Mixing harmonic dark electronic score + chimes + voice ducking...', flush=True)
+    stereo = synthesize_lab_score(len(voice_mono), voice_mono, scene_starts)
+    rms_per_frame = compute_frame_rms(voice_mono, total_frames)
+
+    preroll_frames_list: list[np.ndarray] = []
+    preroll_dur = 0.0
+    if args.preroll_video and args.preroll_video.is_file():
+        print(f'      Loading preroll clip: {args.preroll_video} (trim={args.preroll_duration}s)...', flush=True)
+        cap = cv2.VideoCapture(str(args.preroll_video))
+        src_fps = cap.get(cv2.CAP_PROP_FPS) or float(FPS)
+        max_n = int(round(args.preroll_duration * FPS)) if args.preroll_duration else 10**9
+        idx_out = 0
+        while idx_out < max_n:
+            target_src = int(round((idx_out / FPS) * src_fps))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, target_src)
+            ok, pf = cap.read()
+            if not ok:
+                break
+            if pf.shape[1] != W or pf.shape[0] != H:
+                pf = cv2.resize(pf, (W, H), interpolation=cv2.INTER_AREA)
+            preroll_frames_list.append(pf)
+            idx_out += 1
+        cap.release()
+        preroll_dur = len(preroll_frames_list) / FPS
+        # Extract preroll audio resampled to 48kHz stereo float32 and prepend cleanly
+        pre_n = int(round(preroll_dur * SR))
+        with tempfile.TemporaryDirectory(prefix='awx-pre-') as ptd:
+            pre_raw = Path(ptd) / 'pre.f32'
+            pre_cmd = [
+                args.ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+                '-i', str(args.preroll_video),
+                '-t', f'{preroll_dur:.6f}',
+                '-vn', '-ar', str(SR), '-ac', '2', '-f', 'f32le', str(pre_raw),
+            ]
+            subprocess.run(pre_cmd, check=True)
+            raw_a = np.frombuffer(pre_raw.read_bytes(), dtype=np.float32).copy()
+            if len(raw_a) >= 2:
+                pre_st = raw_a.reshape(-1, 2)
+                if len(pre_st) < pre_n:
+                    pre_st = np.vstack([pre_st, np.zeros((pre_n - len(pre_st), 2), dtype=np.float32)])
+                else:
+                    pre_st = pre_st[:pre_n]
+            else:
+                pre_st = np.zeros((pre_n, 2), dtype=np.float32)
+        # Smooth 35ms fade-out on preroll tail & 35ms fade-in on main score head
+        xf = min(int(0.035 * SR), len(pre_st), len(stereo))
+        if xf > 0:
+            ramp = np.linspace(1.0, 0.0, xf, dtype=np.float32)[:, None]
+            pre_st[-xf:] *= ramp
+            stereo[:xf] *= (1.0 - ramp)
+        stereo = np.vstack([pre_st, stereo])
+        print(f'      Preroll ready: {len(preroll_frames_list)} frames ({preroll_dur:.2f}s)', flush=True)
+
     with tempfile.TemporaryDirectory(prefix='awx-vid-') as td:
         wav_path = Path(td) / 'master_audio.wav'
         write_wav_stereo(wav_path, stereo)
 
-        print(f'[3/4] Rendering & encoding {total_frames} frames (1920x1080 @ {FPS}fps, Main H.264 + -14 LUFS AAC)...', flush=True)
+        all_frames = len(preroll_frames_list) + total_frames
+        print(f'[3/4] Rendering & encoding {all_frames} frames ({len(preroll_frames_list)} preroll + {total_frames} main, 1920x1080 @ {FPS}fps)...', flush=True)
         ff_cmd = [
             args.ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
             '-f', 'rawvideo', '-vcodec', 'rawvideo', '-pix_fmt', 'bgr24',
@@ -1240,6 +1735,18 @@ def main():
         proc = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE)
         assert proc.stdin is not None
 
+        prev_scene_frame: np.ndarray | None = None
+        for pf in preroll_frames_list:
+            proc.stdin.write(memoryview(pf))
+        if preroll_frames_list:
+            prev_scene_frame = preroll_frames_list[-1].copy()
+
+        transition_styles = ['diag_laser', 'zoom_burst', 'glitch_rgb', 'shutter_split', 'diag_laser', 'zoom_burst', 'shutter_split']
+        transition_colors = [BGR_MINT, BGR_CYAN, BGR_CYAN, BGR_ORANGE, BGR_MINT, BGR_CYAN, BGR_MINT]
+        tr_dur = 0.44
+        last_scene_idx = -1
+        last_rendered_frame: np.ndarray | None = None
+
         for f_idx in range(total_frames):
             gt = f_idx / FPS
             s_idx = len(SCENES) - 1
@@ -1252,6 +1759,11 @@ def main():
             caps = SCENES[s_idx]['captions']
             cap_txt = caps[min(len(caps) - 1, int((st / max(0.01, sdur)) * len(caps)))]
 
+            if s_idx != last_scene_idx:
+                if last_rendered_frame is not None:
+                    prev_scene_frame = last_rendered_frame.copy()
+                last_scene_idx = s_idx
+
             frame = render_scene(s_idx, st, sdur, gt, bg_gen, assets)
             if (0 < s_idx < len(SCENES) - 1) or (s_idx == 0 and assets.get('opener') is not None):
                 draw_lab_chrome(frame, s_idx, st, sdur, gt, float(rms_per_frame[f_idx]), assets['logo_sm'], cap_txt)
@@ -1259,14 +1771,18 @@ def main():
                 blend_rect(frame, 0, H - 86, W, H, (14, 9, 5), 0.82)
                 draw_text(frame, cap_txt, W // 2, H - 64, 28, BGR_WHITE, align=0.5)
 
-            # Signature Qwen4-Lab crisp horizontal wipe reveal on scene changes!
-            if s_idx > 0 and st < 0.34:
-                wx = int(W * ease_out(st / 0.34))
-                frame[:, wx:W] = BGR_HEADER
-                cv2.line(frame, (wx, 0), (wx, H), BGR_MINT, 3, cv2.LINE_AA)
+            last_rendered_frame = frame
 
-            # Subtle fade in / fade out
-            if f_idx < 12:
+            # Cinematic cross-scene transitions (including smooth laser transition from preroll -> Scene 0!)
+            if s_idx == 0 and st < 0.40 and prev_scene_frame is not None:
+                frame = apply_cinematic_transition(prev_scene_frame, frame, st / 0.40, 'diag_laser', BGR_MINT)
+            elif s_idx > 0 and st < tr_dur and prev_scene_frame is not None:
+                t_style = transition_styles[(s_idx - 1) % len(transition_styles)]
+                t_col = transition_colors[(s_idx - 1) % len(transition_colors)]
+                frame = apply_cinematic_transition(prev_scene_frame, frame, st / tr_dur, t_style, t_col)
+
+            # Subtle fade in (only when no preroll) / fade out
+            if f_idx < 12 and not preroll_frames_list:
                 frame = cv2.convertScaleAbs(frame, alpha=f_idx / 12.0)
             elif f_idx > total_frames - 24:
                 frame = cv2.convertScaleAbs(frame, alpha=max(0.0, (total_frames - f_idx) / 24.0))
@@ -1284,7 +1800,7 @@ def main():
     srt_lines = []
     sub_n = 1
     for s_idx, sc in enumerate(SCENES):
-        s0 = scene_starts[s_idx]
+        s0 = scene_starts[s_idx] + preroll_dur
         d = durs[s_idx]
         caps = sc['captions']
         slot = d / len(caps)
@@ -1294,7 +1810,7 @@ def main():
     srt_path = output.with_suffix('.srt')
     srt_path.write_text('\n'.join(srt_lines), encoding='utf-8')
     size_mb = output.stat().st_size / (1024 * 1024)
-    print(f'DONE: {output} ({size_mb:.1f} MB, {total_dur:.1f}s, 1920x1080 @ {FPS}fps, Kokoro-82M {args.voice})', flush=True)
+    print(f'DONE: {output} ({size_mb:.1f} MB, {total_dur + preroll_dur:.1f}s, 1920x1080 @ {FPS}fps, Kokoro-82M {args.voice})', flush=True)
 
 
 if __name__ == '__main__':
