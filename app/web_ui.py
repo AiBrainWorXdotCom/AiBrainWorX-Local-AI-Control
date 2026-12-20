@@ -97,9 +97,194 @@ import control_core as core
 import h3_coordinator
 import live_benchmark
 import model_backends as backends
+import model_lifecycle
 import opencode_integration
+import plugin_host
 import project_memory
+import shutil
 import telemetry_probe
+import training_local
+import update_center
+
+
+_BROWSE_FILTERS = {
+    'exe': 'Executable (*.exe)|*.exe|All files (*.*)|*.*',
+    'basalt': 'Basalt weights (*.basalt)|*.basalt|All files (*.*)|*.*',
+    'gguf': 'GGUF weights (*.gguf)|*.gguf|All files (*.*)|*.*',
+    'json': 'Configuration (*.json)|*.json|All files (*.*)|*.*',
+    'jsonl': 'JSONL dataset (*.jsonl)|*.jsonl|All files (*.*)|*.*',
+    'all': 'All files (*.*)|*.*',
+}
+
+
+_LINUX_BROWSE_FILTERS = {
+    'exe': '*.sh *.bin *.AppImage *',
+    'basalt': '*.basalt',
+    'gguf': '*.gguf',
+    'json': '*.json',
+    'jsonl': '*.jsonl',
+    'all': '*',
+}
+
+
+def _browse_path(mode: str = 'folder', filter_key: str = 'all', title: str = 'Select path') -> dict:
+    safe_title = re.sub(r'[\x00-\x1f"\'`$]', '', str(title or 'Select path'))[:80]
+    if os.name == 'nt':
+        if mode == 'file':
+            flt = _BROWSE_FILTERS.get(filter_key, _BROWSE_FILTERS['all'])
+            ps = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                f"$d.Title = '{safe_title}'; $d.Filter = '{flt}'; "
+                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }"
+            )
+        else:
+            ps = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                f"$d.Description = '{safe_title}'; $d.ShowNewFolderButton = $true; "
+                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+            )
+        proc = subprocess.run(
+            [_powershell_exe(), '-NoProfile', '-STA', '-Command', ps],
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120,
+        )
+        chosen = (proc.stdout or '').strip().splitlines()
+        path = chosen[-1].strip() if chosen else ''
+        return {'path': path, 'cancelled': not bool(path)}
+
+    # Linux / POSIX desktop file picker (zenity -> kdialog -> tkinter)
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        raise RuntimeError('No desktop display detected (headless session). Paste the absolute Linux path directly into the text box.')
+    zenity = shutil.which('zenity')
+    if zenity:
+        cmd = [zenity, '--file-selection', f'--title={safe_title}']
+        if mode == 'folder':
+            cmd.append('--directory')
+        else:
+            pat = _LINUX_BROWSE_FILTERS.get(filter_key, '*')
+            if pat != '*':
+                cmd.append(f'--file-filter={pat}')
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        path = (proc.stdout or '').strip() if proc.returncode == 0 else ''
+        return {'path': path, 'cancelled': not bool(path)}
+    kdialog = shutil.which('kdialog')
+    if kdialog:
+        cmd = [kdialog, '--getexistingdirectory' if mode == 'folder' else '--getopenfilename', str(Path.home())]
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        path = (proc.stdout or '').strip() if proc.returncode == 0 else ''
+        return {'path': path, 'cancelled': not bool(path)}
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        path = filedialog.askdirectory(title=safe_title) if mode == 'folder' else filedialog.askopenfilename(title=safe_title)
+        root.destroy()
+        return {'path': str(path or ''), 'cancelled': not bool(path)}
+    except Exception as exc:
+        raise RuntimeError('Install zenity, kdialog, or python3-tk for GUI folder picking — or paste the absolute Linux path directly.') from exc
+
+
+def _read_settings_view(config: dict) -> dict:
+    roots = config.get('ModelRoots')
+    if not isinstance(roots, list):
+        roots = []
+    clean_roots = [str(r) for r in roots if isinstance(r, str) and r.strip()]
+    return {
+        'configPath': str(config.get('_configPath') or ''),
+        'workspaceRoot': str(config.get('WorkspaceRoot') or ''),
+        'stateRoot': str(config.get('StateRoot') or ''),
+        'modelRoots': clean_roots,
+        'basaltExecutable': str(config.get('BasaltExecutable') or ''),
+        'llamaServerExecutable': str(config.get('LlamaServerExecutable') or ''),
+        'strataRoot': str(config.get('StrataRoot') or ''),
+        'h3ServerScript': str(config.get('H3ServerScript') or ''),
+        'h3McpPython': str(config.get('H3McpPython') or ''),
+        'h3OutputDir': str(config.get('H3OutputDir') or ''),
+        'h3PrimaryPort': int(config.get('H3PrimaryPort') or 8191),
+        'h3SecondaryPort': int(config.get('H3SecondaryPort') or 8192),
+        'gatewayPort': int(config.get('GatewayPort') or 8082),
+        'presets': core.presets(),
+    }
+
+
+def _save_settings_local(cfg_path: str, body: dict) -> dict:
+    raw_cfg = core.read_json(cfg_path)
+    if not isinstance(raw_cfg, dict):
+        raise ValueError('Local configuration file is invalid.')
+
+    def check_path(val: str, label: str, must_exist_dir: bool = False) -> str:
+        s = str(val or '').strip()
+        if not s:
+            return ''
+        if any(c in s for c in '\x00\r\n"'):
+            raise ValueError(f'Invalid characters in {label}.')
+        p = Path(s)
+        if not p.is_absolute():
+            raise ValueError(f'{label} must be an absolute path on this PC.')
+        if must_exist_dir and not p.is_dir():
+            raise ValueError(f'{label} folder does not exist: {s}')
+        return str(p)
+
+    if 'modelRoots' in body:
+        if not isinstance(body['modelRoots'], list):
+            raise ValueError('ModelRoots must be a list of folder paths.')
+        dedup, seen = [], set()
+        for item in body['modelRoots']:
+            p = check_path(item, 'Model folder', must_exist_dir=True)
+            if p and p.casefold() not in seen:
+                seen.add(p.casefold())
+                dedup.append(p)
+        raw_cfg['ModelRoots'] = dedup
+
+    if 'workspaceRoot' in body and str(body['workspaceRoot'] or '').strip():
+        raw_cfg['WorkspaceRoot'] = check_path(body['workspaceRoot'], 'WorkspaceRoot', must_exist_dir=True)
+
+    optional_map = (
+        ('basaltExecutable', 'BasaltExecutable', 'Basalt executable'),
+        ('llamaServerExecutable', 'LlamaServerExecutable', 'llama-server executable'),
+        ('strataRoot', 'StrataRoot', 'Strata folder'),
+        ('h3ServerScript', 'H3ServerScript', 'H3 MCP server script'),
+        ('h3McpPython', 'H3McpPython', 'H3 MCP Python'),
+        ('h3OutputDir', 'H3OutputDir', 'H3 output folder'),
+    )
+    for src_key, dst_key, label in optional_map:
+        if src_key in body:
+            val = check_path(body[src_key], label, must_exist_dir=False)
+            if val:
+                raw_cfg[dst_key] = val
+            else:
+                raw_cfg.pop(dst_key, None)
+
+    for src_key, dst_key in (('h3PrimaryPort', 'H3PrimaryPort'), ('h3SecondaryPort', 'H3SecondaryPort')):
+        if src_key in body and body[src_key] is not None and str(body[src_key]).strip():
+            port = int(body[src_key])
+            if not 1024 <= port <= 65535:
+                raise ValueError(f'{dst_key} must be between 1024 and 65535.')
+            raw_cfg[dst_key] = port
+
+    core.write_json(cfg_path, raw_cfg)
+    reloaded = core.load_config(cfg_path)
+    return _read_settings_view(reloaded)
+
+
+def _load_skills_catalog() -> dict:
+    catalog_path = REPO_DIR / 'skills' / 'catalog.json'
+    entries = json.loads(catalog_path.read_text(encoding='utf-8')) if catalog_path.is_file() else []
+    skills_root = (REPO_DIR / 'skills').resolve()
+    items = []
+    for e in entries:
+        item = dict(e)
+        rel = str(e.get('path') or '')
+        content = ''
+        if rel:
+            cand = (REPO_DIR / rel).resolve()
+            if cand.is_file() and cand.is_relative_to(skills_root):
+                content = cand.read_text(encoding='utf-8', errors='replace')[:12000]
+        item['content'] = content
+        items.append(item)
+    return {'items': items, 'presets': core.presets()}
 
 
 def _powershell_exe() -> str:
@@ -108,6 +293,8 @@ def _powershell_exe() -> str:
 
 
 def _run_model_control(config_path: str, action: str, timeout: int = 45) -> dict:
+    if os.name != 'nt':
+        return model_lifecycle.control(config_path, action)
     script = APP_DIR / 'Strata-Control.ps1'
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     proc = subprocess.run(
@@ -391,8 +578,17 @@ def make_handler(config_path: str):
                     active = core.get_profile(core.ensure_state(config))
                     qs = urllib.parse.parse_qs(parsed.query)
                     include_archived = qs.get('archived', ['0'])[0] in ('1', 'true', 'yes')
-                    items = project_memory.items(config, active, '', include_archived)
-                    self._send_json({'items': items, 'project': active.get('workspaceRoot', '')})
+                    query = qs.get('q', [''])[0]
+                    items = project_memory.items(config, active, query, include_archived)
+                    self._send_json({'items': items, 'project': active.get('workspaceRoot', ''), 'useMemory': bool(active.get('useMemory'))})
+                    return
+
+                if path == '/api/memory/preview':
+                    active = core.get_profile(core.ensure_state(config))
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    query = qs.get('q', [''])[0]
+                    temp_profile = dict(active, useMemory=True)
+                    self._send_json(project_memory.recall(config, temp_profile, query))
                     return
 
                 if path == '/api/memory/handoff':
@@ -400,10 +596,37 @@ def make_handler(config_path: str):
                     self._send_json(project_memory.handoff(config, active))
                     return
 
+                if path == '/api/settings':
+                    self._send_json(_read_settings_view(config))
+                    return
+
+                if path == '/api/updates':
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    previews = qs.get('previews', ['1'])[0] not in ('0', 'false', 'no')
+                    self._send_json(update_center.check(config, core.VERSION, previews=previews))
+                    return
+
+                if path == '/api/skills':
+                    self._send_json(_load_skills_catalog())
+                    return
+
+                if path == '/api/plugins':
+                    self._send_json({'plugins': plugin_host.inventory(config), 'folder': str(plugin_host.home(config))})
+                    return
+
+                if path == '/api/training':
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json({
+                        'allowTraining': bool(active.get('allowTraining')),
+                        'settings': training_local.settings(active, config),
+                    })
+                    return
+
                 if path == '/api/diagnostics':
                     diag = core.diagnose(config)
                     rows = diag.get('checks', diag) if isinstance(diag, dict) else diag
-                    self._send_json({'rows': rows})
+                    note = diag.get('note', '') if isinstance(diag, dict) else ''
+                    self._send_json({'rows': rows, 'version': core.VERSION, 'note': note})
                     return
 
                 self._send_json({'error': 'Unknown endpoint.'}, HTTPStatus.NOT_FOUND)
@@ -500,6 +723,32 @@ def make_handler(config_path: str):
                 if path == '/api/memory/archive':
                     active = core.get_profile(core.ensure_state(config))
                     self._send_json(project_memory.archive(config, active, body))
+                    return
+
+                if path == '/api/settings/save':
+                    self._send_json(_save_settings_local(cfg_path, body))
+                    return
+
+                if path == '/api/browse':
+                    self._send_json(_browse_path(
+                        mode=str(body.get('mode') or 'folder'),
+                        filter_key=str(body.get('filter') or 'all'),
+                        title=str(body.get('title') or 'Select path'),
+                    ))
+                    return
+
+                if path == '/api/updates/track':
+                    self._send_json(update_center.save_model_source(
+                        config,
+                        str(body.get('key') or ''),
+                        str(body.get('repo') or ''),
+                        str(body.get('revision') or ''),
+                    ))
+                    return
+
+                if path == '/api/training/preflight':
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json(training_local.preflight(config, active))
                     return
 
                 if path == '/api/chat':

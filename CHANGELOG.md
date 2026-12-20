@@ -2,21 +2,21 @@
 
 ## Unreleased
 
-- Add a dockable loopback Web UI with four workspace presets, a panel picker, persistent layouts, local chat, and OpenCode pairing and usage telemetry.
-- Add a local benchmark dashboard for speed, reasoning, instruction following, and long-context retrieval. HumanEval execution is disabled pending sandboxed grading.
-- Protect browser API requests with a per-process token and origin validation. Preserve customized OpenCode settings during sync and pause GPU handoff when ComfyUI queue state is unknown.
-- Expand the source-linked model catalog and add an illustrated Windows workstation walkthrough.
-
-- Add multi-GPU hardware detection (`2x RTX 3060 / 24 GB VRAM`) plus first-class managed **Basalt (Ampere 1M)** (`127.0.0.1:8083`, `q4_0`/`int8` KV, dual-GPU peer mode with reserve MiB or single-GPU index, optional `--vision dynamic --media-cache`, loading-state detection) and managed **llama.cpp** (`llama-server.exe` + `.gguf`, `--split-mode`, `--main-gpu`, `--tensor-split`) backends in the Models tab and lifecycle controller.
-- Add **OpenCode Desktop** integration (`app/opencode_integration.py`, **Workspace → Coding Client → OpenCode Desktop**) with timestamped `opencode.json` backups, preserved existing MCP servers, optional local `h3-local` MCP + `/render` registration, and `opencode-cli reload`.
-- Add **MiniMax H3 / GPU handoff** coordination (`app/h3_coordinator.py`, Workspace card, sidebar H3 LED, Diagnostics checks, and Chat video panel **Free H3 VRAM**) to guard dual-GPU Basalt sessions against active ComfyUI (`8191`/`8192`) renders.
-- Add an optional, per-profile Billion-Context integration for DeepSeek Harness;
-  preserve installed Harness plugins and disclose its privacy and update behavior.
-- Raise the counted-backend output allowance to 8,192 tokens per pass when the
-  profile, client and available model context permit; retain tool-call safeguards.
+- **Native Linux Support (`setup.sh`, `launch.sh`, `app/model_lifecycle.py`, `docs/linux.md`):** Added first-class 64-bit Linux support for the Fullscreen Dockable Web UI Workstation (`./setup.sh && ./launch.sh`, including `--headless` SSH forwarding), pure-Python POSIX managed model lifecycle (`Basalt`, `llama.cpp`, `Strata`) with process-group shutdown and H3 dual-GPU guard, Linux `/proc/stat` + `/proc/meminfo` host telemetry, per-mountpoint disk probes, AMD `rocm-smi` fallback alongside `nvidia-smi`, extensionless Linux binary validation, and `zenity`/`kdialog`/`tkinter` native folder/file browsing.
+- **Complete Web UI Settings & Desktop Parity (`Settings` preset):** Added **`Local Model Folders & Paths`** (`ModelRoots` add/browse/remove + engine & H3 paths saved atomically to `config.local.json`), **`Profiles, Prompts & Bridges`** (create/save profiles, prompt presets, sampling, Blender/Unreal/Android/LoRA toggles), read-only **`Update Center`** (with HF model card tracking), **`Skills & Templates (13)`** viewer, upgraded 4-tab **`Memory, Diagnostics, Plugins & Training`**, and inline model-folder + native browse buttons inside **`Model Lab`**.
+- **Fullscreen Sci-Fi Dockable Web UI (`app/web_ui.py`, `app/web/index.html`, `app/Launcher.ps1 -Action WebUI`):** Zero-dependency loopback workstation on `127.0.0.1:8085` with per-process session token (`X-Awx-Token`) and same-origin API protection, drag-and-drop 4-zone dockable windows (`L` / `M` / `R` / `B`), resizable splitters, 6 layout presets (`Vibe Code`, `Benchmark`, `Telemetry Ops`, `Model Lab`, `Settings`, `Focus`), **`+ Add Panel`** drawer, hero `tok/s` / CPU / RAM readouts, and zero-scroll telemetry cards.
+- **Embedded OpenCode Studio + Remote Telemetry (`app/opencode_integration.py`):** Auto-pairs OpenCode's local web service (`opencode-cli pair`) directly inside the launcher with no manual login step. Added live **OpenCode Remote Telemetry** (`/api/opencode/telemetry`) tracking both remote/cloud and local models selected in OpenCode (effective `tok/s`, turn latency, tool success %, tokens, cache read, and cost).
+- **Live Basalt v0.7.2 & Hardware Telemetry (`app/telemetry_probe.py`):** Mapped real Basalt `/v1/status`, `/slots`, `/metrics`, and `/api/monitor` fields (Decode/Prefill `tok/s`, MTP accept %, VRAM/Peer expert cache hit split, KV context + quant, requests, output tokens, `/v1/trim`, and live expandable API request inspector) plus per-GPU `nvidia-smi` thermals/watts/clocks, host CPU/RAM, and drive space.
+- **Live Benchmark Arena (`app/live_benchmark.py`):** 6 active deterministic local mini-suites (`GSM8K-Mini`, `MMLU-Pro-Mini`, `MATH / AIME-Mini`, `IFEval-Mini`, `Needle-in-a-Haystack` `4K`–`128K`, and `Throughput & TTFT Stress Bench`; HumanEval disabled pending sandboxed evaluation) with static 1-click pills, live streaming progress, hero scoreboard, and persisted local model leaderboard.
+- **130-Model Library with Org Logos (`app/model-details.json`, `app/model-suggestions.json`, `/api/org-avatar/<org>`):** Added 74 Hugging Face-verified late-2026 entries across Text, Vision, Video, TTS, ASR, Embeddings, Edge, and Research (56 → 130 total; 36 → 68 suggestions) with cached Hugging Face organization/user logo thumbnails and clean SVG fallback.
+- **Local Video Skill & H3 Coordination (`skills/awx-local-video-h3/SKILL.md`, `app/h3_coordinator.py`):** Added bundled `awx-local-video-h3` skill (9 original / 13 catalog entries), updated the Video / personal avatar studio preset, and added live ComfyUI `8191`/`8192` queue inspection + idle **Free H3 VRAM** + dual-GPU Basalt conflict guard.
+- **Desktop Stability & UI Cleanup:** Fixed Windows stdout/stderr pipe-inheritance freeze when spawning managed daemons (`Start-AwxDetachedProcess` in `app/Control.ps1`), fixed Basalt process ownership detection for external paths, fixed `ModelRoots` offline discovery and stale optional `enginePython` tolerance, and removed the Support development button and fundraising links.
+- **Multi-GPU Managed Backends (`app/model_backends.py`, `app/Model-Lifecycle.ps1`, `app/Hardware.ps1`):** Added multi-GPU detection (`2x RTX 3060 / 24 GB VRAM`) plus first-class managed **Basalt (Ampere 1M)** (`127.0.0.1:8083`, `q4_0`/`int8` KV, dual-GPU peer mode, reserve MiB, optional `--vision dynamic`) and managed **`llama.cpp`** (`llama-server.exe` + `.gguf`, `--split-mode`, `--main-gpu`, `--tensor-split`).
+- **Docs & Media Refresh:** Added `docs/web-ui-workstation.md`, `docs/launcher-workstation.md`, and `docs/local-video.md`, updated `README.md` and `media/VIDEO.md`, removed superseded legacy screenshots, and captured 6 live Web UI screenshots (`media/aibrainworx-webui-*.png`).
+- Add an optional, per-profile Billion-Context integration for DeepSeek Harness; preserve installed Harness plugins and disclose its privacy and update behavior.
+- Raise the counted-backend output allowance to 8,192 tokens per pass when the profile, client and available model context permit; retain tool-call safeguards.
 - Fix Windows tokenizer communication for non-ASCII requests.
-- Isolate Strata setup settings for separate installs and install/verify the
-  official runtime requirements in newly created managed Strata environments.
+- Isolate Strata setup settings for separate installs and install/verify the official runtime requirements in newly created managed Strata environments.
 
 ## 0.4.0-alpha.6
 
@@ -26,7 +26,6 @@
 - Private public-output capture mode and separate source/runtime/workspace test options with configurable gateway/Harness ports.
 - Forward explicit config paths through model-control children; retain existing prerequisite safeguards.
 - Tested fresh private client installation, real Windows/Linux snapshots and short cached Qwen monitor comparison. See the validation record for limits.
-
 
 ## 0.4.0-alpha.5
 

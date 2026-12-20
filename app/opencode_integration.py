@@ -57,6 +57,18 @@ def cli_executable(config: dict) -> Path | None:
         candidate = Path(local_app) / 'Programs' / 'ai.opencode.desktop' / 'opencode-cli.exe'
         if candidate.is_file():
             return candidate
+    if os.name != 'nt':
+        home = Path.home()
+        for cand in (
+            home / '.local' / 'bin' / 'opencode-cli',
+            home / '.local' / 'bin' / 'opencode',
+            home / '.opencode' / 'bin' / 'opencode-cli',
+            home / '.opencode' / 'bin' / 'opencode',
+            Path('/usr/local/bin/opencode-cli'),
+            Path('/usr/local/bin/opencode'),
+        ):
+            if cand.is_file():
+                return cand
     found = shutil.which('opencode-cli') or shutil.which('opencode')
     return Path(found) if found else None
 
@@ -71,6 +83,9 @@ def desktop_executable(config: dict) -> Path | None:
         candidate = Path(local_app) / 'Programs' / 'ai.opencode.desktop' / 'opencode-desktop.exe'
         if candidate.is_file():
             return candidate
+    if os.name != 'nt':
+        found = shutil.which('opencode-desktop') or shutil.which('opencode')
+        return Path(found) if found else None
     return None
 
 

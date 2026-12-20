@@ -4,9 +4,14 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 
 **Portable local AI for your hardware.** Connect a model, chat, choose a coding client, save instructions and carry project notes across model profiles.
 
-**v0.4.0-alpha.6 · Windows source package · Made by AiBrainWorX**
+**v0.4.0-alpha.6 · Windows & Linux source package · Made by AiBrainWorX**
 
-![AiBrainWorX Model Launcher](media/aibrainworx-model-launcher.png)
+![AiBrainWorX Tactical AI Workstation Web UI — Vibe Code with embedded OpenCode Studio, Dual-GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](media/aibrainworx-webui-vibe-code.png)
+
+> **New — Fullscreen Dockable Sci-Fi Web UI Workstation (Windows & Linux):**
+> - **Windows:** Run `app/Launcher.ps1 -Action WebUI` (or `python app/web_ui.py --config config.local.json --port 8085`).
+> - **Linux:** Run `chmod +x setup.sh launch.sh && ./setup.sh && ./launch.sh` ([Full Linux Guide](docs/linux.md)).
+> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, NVIDIA/ROCm GPU telemetry, the **130-model Library** with company logos, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
 
 Download, extract and run from your chosen folder. No fixed launcher installation path or registry registration is required. Python, Node, model servers and weights are separate dependencies. Run **Setup.cmd on each PC**; this is not a standalone executable or a bundle of models.
 
@@ -16,25 +21,32 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 [Product overview](https://aibrainworx.com/qwen-38-coder-12gb-gpu-ryzen5-strata-codex-unreal/) · [OpenSourceCoder.com model library](https://opensourcecoder.com/models/) · [MIT license](LICENSE) · [Security](SECURITY.md)
 
-## December launcher update
+## December launcher update — Fullscreen Web UI Workstation
 
 Use the Windows desktop launcher for model and coding-client controls, or open the
-new dockable Web UI for monitoring, benchmarks, local chat, and model discovery.
+new loopback **dockable Web UI (`127.0.0.1:8085`)** with **4 resizable dock zones**
+(`Left`, `Main`, `Right`, `Bottom`), **5 instant presets**, and a **`+ Add Panel`** drawer. Layouts persist locally.
 
 | Workspace | What you can do |
 | --- | --- |
-| **Vibe Code** | Start a model, sync its profile to OpenCode, and open or pair the OpenCode workspace. |
-| **Benchmark** | Run local speed, reasoning, instruction-following, and long-context retrieval suites. |
-| **Telemetry Ops** | Watch GPU, RAM, disk and model activity, check the H3 queue, and release idle render memory. |
-| **Model Lab** | Browse the expanded source-linked catalog and configure a Basalt, llama.cpp, or external model profile. |
+| **Vibe Code** | Start a model, auto-pair the embedded **OpenCode Studio** in dark `AMOLED` mode, and monitor dual-GPU thermals, **Basalt 1M**, and **OpenCode Remote Telemetry**. |
+| **Benchmark** | Run 6 deterministic local speed, reasoning, instruction-following, and long-context retrieval suites with a live streaming scoreboard and persisted leaderboard (HumanEval is disabled pending sandboxed execution). |
+| **Telemetry Ops** | Watch the 3-column monitoring wall: GPU, CPU/RAM/disk, Basalt 1M engine, API Request Monitor, live logs, OpenCode remote usage, and MiniMax H3 handoff. |
+| **Model Lab** | Browse the **130-model** source-linked catalog with company/org logos, add local model folders, configure Basalt / `llama.cpp` multi-GPU splits, and chat directly over loopback. |
+| **Settings** | Manage local model folders (`ModelRoots`), engine & H3 paths, project profiles & prompt presets, sampling, read-only Update Center, 13 bundled skills, SQLite Memory, Diagnostics, Plugins & Training preflight. |
+| **Focus** | Distraction-free coding with `OpenCode Studio`, `Model & OpenCode Control`, and `Basalt 1M Engine Monitor`. |
 
-On two 12 GB RTX 3060s, Basalt running Qwen4-35B-A3B Heretic Q4_K_S MTP averaged
-**103.0 tok/s** across three short throughput tests and reached **112.1 tok/s**
-on the coding test. The live capture shows **101.9 tok/s** during generation.
+![Telemetry Ops 3-column monitoring wall showing live Basalt 1M, Dual-GPU, OpenCode Remote Telemetry, Logs, and H3 handoff](media/aibrainworx-webui-telemetry-ops.png)
 
-![Completed Basalt benchmark with 103.0 tokens per second average decode and 3 of 3 checks passed](media/aibrainworx-webui-benchmark.png)
+![Live Benchmark Arena showing 6 deterministic suite pills, hero scoreboard, and Throughput & TTFT Stress Bench results (103.0 tok/s avg, 112.1 tok/s medium coding)](media/aibrainworx-webui-benchmark.png)
 
-[Benchmark method and live screenshot](docs/launcher-workstation.md#measured-basalt-run) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
+![Live Benchmark Arena mid-run streaming at 101.9 tok/s with both RTX 3060 GPUs active](media/aibrainworx-webui-benchmark-live.png)
+
+![Model Lab showing Models & Multi-GPU Config, Direct Local Chat, and 130-model Library with org logos](media/aibrainworx-webui-model-lab.png)
+
+![Add Panel drawer with L/M/R/B dock placement buttons](media/aibrainworx-webui-add-panel.png)
+
+[Detailed Web UI & Multi-GPU Workstation Guide](docs/web-ui-workstation.md) · [Linux Setup & Headless Guide](docs/linux.md) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
 
 ## Built with Codex orchestration and local Qwen
 
@@ -169,7 +181,7 @@ step, with candidate-side backups and no service restarts.
 
 ## Small PCs through powerful workstations
 
-The model library includes text models, small Gemma candidates, TTS, ASR, vision, embeddings and video references, with original creator credit and source metadata. Read summaries, context limits, licenses and local-use notes inside the launcher or on our site before opening the original card. No catalog button downloads weights.
+The model library now contains **130 verified model profiles** (including **68 permissive text/coding/multimodal suggestions**), small Gemma 4 candidates, TTS, ASR, vision, OCR, embeddings, video (`MiniMax H3`, `LTX-2.5`, `Wan 2.2`), and frontier research references — updated December 2026 with Hugging Face–verified revisions and cached company/org logo thumbnails in the Web UI. Read summaries, context limits, licenses and local-use notes inside the launcher before opening the original card. No catalog button downloads weights.
 
 | Starting point | Models to investigate, not fit guarantees |
 | --- | --- |
@@ -181,12 +193,19 @@ Choose a quantization your backend explicitly supports. Weights, cache, vision f
 
 Audio, vision, embeddings and video use dedicated runtimes; cataloguing them does not enable generation in built-in text Chat. Gemma access/terms require separate review and acceptance. The site also has five clearly labeled research profiles. A server model appearing in an editorial profile is not a desktop compatibility claim or a bundled download. See [model licensing](MODEL-LICENSES.md).
 
-## Benchmark archive
+## Performance & Reference Local Workstation
 
-For the current Basalt run, including decode rates, first-token latency, and
-screenshots, see the [December benchmark](docs/launcher-workstation.md#measured-basalt-run).
+### December 19, 2026 — Dual RTX 3060 24 GB + Basalt 0.7.2 + Qwen4-35B-A3B
+- **Hardware:** 2x **NVIDIA GeForce RTX 3060 (12 GB each / 24 GB VRAM)**, Intel Core i7-7800X (6C/12T), 32 GB RAM, Windows 11 Pro.
+- **Primary LLM:** [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) — `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP.basalt` on **Basalt v0.7.2-ampere.1** (`127.0.0.1:8083`, `q4_0` KV, dual-GPU `peer` mode, `1,048,576` max context).
+- **Live OpenCode chat (captured in screenshots above):** **93.1 tok/s decode / 140.9 tok/s prefill**, **63.7%** MTP speculative accept, **67% VRAM / 33% peer** expert hit split.
+- **Live Benchmark Arena (`HumanEval-Mini`):** **100% (5/5) @ 116.5 tok/s avg decode**, **0.69 s TTFT**.
+- **Local GGUF alternatives (`llama.cpp`):** [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), [ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF), and [AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF).
+- **Local Video + Audio:** [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (ComfyUI `8191`, FL2VA 8-step Turbo, `864×480`, 73 frames / 3s @ 24fps): **365.67 s** execution (`~15.26 s/it` steady after cold load from archive storage).
+- **Coding Client & Add-ons:** [OpenCode](https://opencode.ai/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [ComfyUI](https://github.com/comfyanonymous/ComfyUI), [Strata](https://github.com/Niko1221/Strata), and optional Blender / Unreal / Twinmotion / `h3-local` MCP servers.
 
-The October Strata tests used a different model and a single RTX 3060.
+For the earlier workstation notes and October single-RTX-3060 Strata tests:
+[December workstation walkthrough](docs/launcher-workstation.md#measured-basalt-run) ·
 [October 26 method and results](docs/validation/2026-10-26-activity.md) ·
 [October 26 measured data](docs/benchmarks/2026-10-26-activity.json) ·
 [October 25 coding speed report](docs/benchmarks/2026-10-25-coding-speed.md)
@@ -204,7 +223,7 @@ Stop Harness before switching profiles or model settings. Existing terminals ret
 
 ## Optional Unreal tools
 
-Five fixed inspection operations cover project status, actor list, actor details, editor selection and asset search. The bridge cannot edit or save maps. Eight original [workflow skills](skills/README.md), including four Unreal guides, cover development, source investigation, Epic research and MCP diagnostics. Unreal and its Python plugin are installed separately. See the [setup tutorial](docs/tutorial.md).
+Five fixed inspection operations cover project status, actor list, actor details, editor selection and asset search. The bridge cannot edit or save maps. Nine original [workflow skills](skills/README.md) (13 catalog entries total), including four Unreal guides and the new `awx-local-video-h3` local video & dual-GPU handoff skill, cover development, source investigation, Epic research, MCP diagnostics and local H3 rendering. Unreal and its Python plugin are installed separately. See the [setup tutorial](docs/tutorial.md).
 
 ## Training, datasets and platform templates
 

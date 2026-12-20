@@ -418,7 +418,11 @@ def diagnose(config):
             add(name, ok, 'Responding on loopback.' if ok else 'The service is still loading or belongs to another application.')
         except Exception:
             add(name, False, 'Start the model/settings service from the launcher.')
-    add('Harness', Path(config['HarnessEntry']).is_file(), 'Installed client entry checked.')
+    harness_entry = config.get('HarnessEntry', '')
+    if harness_entry:
+        add('Harness', Path(harness_entry).is_file(), 'Installed client entry checked.')
+    else:
+        checks.append(dict(name='Harness', status='Optional', detail='Not configured on this machine.'))
     optional = config.get('CodexEntry') or str(Path(config.get('CodexCommand', '')).parent.parent / '@openai/codex/bin/codex.js')
     add('Optional terminal client', Path(optional).is_file(), 'Run Setup if the optional client is missing.')
     if profile['unrealProjectName'] and profile['enginePython']:

@@ -21,6 +21,12 @@ MANAGED_BACKENDS = ('strata', 'basalt', 'llamacpp')
 REASONING_EFFORTS = ('', 'none', 'low', 'medium', 'high', 'xhigh', 'max')
 
 
+def _executable_suffixes():
+    if os.name == 'nt':
+        return {'.exe'}
+    return {'', '.sh', '.bin', '.appimage', '.py'}
+
+
 def _optional_file(value, suffixes, label, validate_file=True):
     if value is None or value == '':
         return ''
@@ -28,7 +34,7 @@ def _optional_file(value, suffixes, label, validate_file=True):
         raise ValueError(f'Choose a valid {label} path.')
     path = Path(value.strip())
     if not path.is_absolute() or path.suffix.lower() not in suffixes:
-        allowed = ', '.join(sorted(suffixes))
+        allowed = ', '.join(sorted(s or '(executable)' for s in suffixes))
         raise ValueError(f'{label} must be an absolute path ending in {allowed}.')
     if validate_file and not path.is_file():
         raise ValueError(f'The selected {label} does not exist on this PC.')
@@ -163,7 +169,7 @@ def normalize(value, config, validate_file=True):
             model['configPath'] = installed['configPath']
     elif backend == 'basalt':
         model['configPath'] = ''
-        model['executablePath'] = _optional_file(model.get('executablePath', ''), {'.exe'}, 'Basalt executable', validate_file)
+        model['executablePath'] = _optional_file(model.get('executablePath', ''), _executable_suffixes(), 'Basalt executable', validate_file)
         model['modelPath'] = _optional_file(model.get('modelPath', ''), {'.basalt'}, 'Basalt weights file', validate_file)
         kv = model.get('kvMode', 'q4_0')
         if kv not in ('q4_0', 'int8'):
@@ -195,7 +201,7 @@ def normalize(value, config, validate_file=True):
         model['releaseVramCommit'] = release_commit
     elif backend == 'llamacpp':
         model['configPath'] = ''
-        model['executablePath'] = _optional_file(model.get('executablePath', ''), {'.exe'}, 'llama-server executable', validate_file)
+        model['executablePath'] = _optional_file(model.get('executablePath', ''), _executable_suffixes(), 'llama-server executable', validate_file)
         model['modelPath'] = _optional_file(model.get('modelPath', ''), {'.gguf'}, 'GGUF weights file', validate_file)
         kv = model.get('kvMode', 'q8_0')
         if kv not in ('q8_0', 'q4_0', 'f16'):
@@ -242,7 +248,7 @@ def launch_spec(config, raw_model, validate_files=True):
     parsed = urlsplit(model['baseUrl'])
     port = parsed.port
     default_exe = config.get('BasaltExecutable', '') if backend == 'basalt' else config.get('LlamaServerExecutable', '')
-    exe = _optional_file(model.get('executablePath') or default_exe, {'.exe'}, f'{backend} executable', validate_files)
+    exe = _optional_file(model.get('executablePath') or default_exe, _executable_suffixes(), f'{backend} executable', validate_files)
     weights = model.get('modelPath', '')
     managed = bool(exe and weights)
     if backend == 'basalt':

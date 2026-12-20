@@ -349,6 +349,7 @@ th { font-family: var(--mono); font-size: 11px; letter-spacing: .7px; color: var
     <button class="hud-btn" data-preset="bench">Benchmark</button>
     <button class="hud-btn" data-preset="ops">Telemetry Ops</button>
     <button class="hud-btn" data-preset="lab">Model Lab</button>
+    <button class="hud-btn" data-preset="settings">Settings</button>
     <button class="hud-btn" data-preset="focus">Focus</button>
   </div>
 
@@ -424,10 +425,14 @@ const PANELS = {
   basalt_logs:     { title: 'Engine Live Log Stream',    group: 'Monitor & Telemetry', desc: 'Real-time Basalt / backend engine logs' },
   sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
   h3_handoff:      { title: 'MiniMax H3 GPU Handoff',    group: 'Monitor & Telemetry', desc: 'ComfyUI 8191/8192 queues, dual-GPU lock & Free VRAM' },
-  models_cfg:      { title: 'Models & Multi-GPU Config', group: 'Models & Library',  desc: 'Switch 6 backends, discover disk weights, set GPU split' },
+  models_cfg:      { title: 'Models & Multi-GPU Config', group: 'Models & Library',  desc: 'Switch 6 backends, add model folders, browse weights, set GPU split' },
   model_library:   { title: 'Model Library (130)',       group: 'Models & Library',  desc: '130 verified open models (Qwen4, Gemma 4, H3, MOSS-TTS) & datasets', grow: true },
+  local_settings:  { title: 'Local Model Folders & Paths', group: 'Settings & Updates', desc: 'Add/remove ModelRoots folders, engine executables & H3 paths' },
+  profiles_prompts:{ title: 'Profiles, Prompts & Bridges', group: 'Settings & Updates', desc: 'Project profiles, prompt presets, sampling, Blender/Unreal/Android bridges', grow: true },
+  update_center:   { title: 'Update Center',             group: 'Settings & Updates', desc: 'Read-only version checks for launcher, runtimes, models, skills & plugins', grow: true },
+  skills_lib:      { title: 'Skills & Templates (13)',   group: 'Settings & Updates', desc: 'Browse all bundled skills (including awx-local-video-h3) & templates', grow: true },
   local_chat:      { title: 'Direct Local Chat',         group: 'Tools & Memory',    desc: 'Loopback chat with active local model + reasoning trace', grow: true },
-  memory_diag:     { title: 'Memory & Diagnostics',      group: 'Tools & Memory',    desc: 'Project-scoped SQLite memory + live health checks' },
+  memory_diag:     { title: 'Memory, Diagnostics & Training', group: 'Tools & Memory', desc: 'SQLite project memory, handoff export, diagnostics, plugins & LoRA', grow: true },
 };
 
 const PRESETS = {
@@ -459,6 +464,13 @@ const PRESETS = {
     bottom: [],
     sizes: { left: 405, right: 460, bottom: 220 }
   },
+  settings: {
+    left: ['local_settings', 'skills_lib'],
+    main: ['profiles_prompts', 'update_center'],
+    right: ['memory_diag'],
+    bottom: [],
+    sizes: { left: 430, right: 440, bottom: 220 }
+  },
   focus: {
     left: ['runtime', 'basalt_engine'],
     main: ['opencode'],
@@ -485,8 +497,23 @@ const S = {
   discovered: [],
   chatHistory: [],
   memItems: [],
+  memArchived: false,
+  memQuery: '',
+  memEditing: null,
+  memPreview: '',
   diagRows: [],
+  diagNote: '',
   memTab: 'memory',
+  localSettings: null,
+  updatesReport: null,
+  updatesPreviews: true,
+  updatesChecking: false,
+  updatesSelected: null,
+  skillsData: null,
+  skillSelected: null,
+  pluginsData: null,
+  trainingData: null,
+  trainingPreflight: null,
   benchData: null,
   benchSuite: 'speed',
   benchCtx: 8192,
@@ -827,6 +854,10 @@ function hydrateAllPanels(savedOcFrame=null) {
   renderH3Panel();
   renderModelsCfgPanel();
   renderModelLibraryPanel();
+  renderLocalSettingsPanel();
+  renderProfilesPromptsPanel();
+  renderUpdateCenterPanel();
+  renderSkillsPanel();
   renderChatPanel();
   renderMemoryDiagPanel();
 }
@@ -1397,14 +1428,42 @@ function renderH3Panel() {
 }
 
 // 9. MODELS & MULTI-GPU CONFIGURATOR
-function renderModelsCfgPanel() {
+async function ensureLocalSettings() {
+  if (!S.localSettings) {
+    try { S.localSettings = await api('/api/settings'); } catch {}
+  }
+  return S.localSettings;
+}
+
+async function browsePath(mode, filter, title) {
+  const r = await api('/api/browse', 'POST', { mode, filter, title });
+  return r && !r.cancelled ? (r.path || '') : '';
+}
+
+async function renderModelsCfgPanel() {
   const body = $('wbody-models_cfg');
   if (!body || !S.overview) return;
+  const cfg = await ensureLocalSettings();
+  const roots = (cfg && cfg.modelRoots) || [];
   const m = S.overview.state.active.model;
   const b = m.backend || 'basalt';
   const isB = b === 'basalt', isL = b === 'llamacpp';
+  const exeVal = m.executablePath || m.executable || '';
+  const fileVal = b === 'strata' ? (m.configPath || m.strataConfig || '') : (m.modelPath || '');
 
   body.innerHTML = `
+    <div class="sub-card" style="margin-bottom:8px;">
+      <div class="row between" style="margin-bottom:5px;">
+        <span class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;">LOCAL MODEL FOLDERS (${roots.length})</span>
+        <div class="row" style="gap:5px;">
+          <button class="hud-btn" id="btnMcAddFolder">+ Browse Folder</button>
+          <button class="hud-btn" id="btnMcOpenSettings">All Paths</button>
+        </div>
+      </div>
+      <div id="mcRootsList" class="row" style="gap:5px;">
+        ${roots.map((r, i) => `<span class="badge" style="text-transform:none;display:inline-flex;align-items:center;gap:5px;">${esc(r)} <button class="wact close" data-rmroot="${i}" style="width:16px;height:16px;font-size:12px;">&times;</button></span>`).join('') || '<span class="muted mono" style="font-size:11px;">No local model folders added yet — click + Browse Folder to scan .basalt / .gguf weights.</span>'}
+      </div>
+    </div>
     <div class="fgrid">
       <label class="f"><span>Backend</span>
         <select id="mcBackend">
@@ -1421,8 +1480,12 @@ function renderModelsCfgPanel() {
       <label class="f"><span>Context Window</span><input id="mcCtx" type="number" value="${esc(m.contextWindow || 131072)}"></label>
     </div>
     <div class="fgrid">
-      <label class="f"><span>Server Executable (.exe)</span><input id="mcExe" value="${esc(m.executable || '')}"></label>
-      <label class="f"><span>Weights / Config File</span><input id="mcFile" value="${esc(b==='strata' ? (m.strataConfig||'') : (m.modelPath||''))}"></label>
+      <label class="f"><span>Server Executable (.exe)</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="mcExe" value="${esc(exeVal)}"><button class="hud-btn" id="btnMcBrowseExe" type="button">...</button></div>
+      </label>
+      <label class="f"><span>Weights / Config File</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="mcFile" value="${esc(fileVal)}"><button class="hud-btn" id="btnMcBrowseFile" type="button">...</button></div>
+      </label>
     </div>
     <div class="fgrid">
       <label class="f"><span>KV Cache</span>
@@ -1433,13 +1496,21 @@ function renderModelsCfgPanel() {
       <label class="f"><span>${isB ? 'GPU Mode' : 'Split Mode'}</span>
         <select id="mcGpuMode">
           ${isB
-            ? `<option value="peer" ${(m.gpuMode||'peer')==='peer'?'selected':''}>Dual-GPU Peer</option><option value="single" ${m.gpuMode==='single'?'selected':''}>Single GPU</option>`
+            ? `<option value="peer" ${(m.gpuMode||'peer')==='peer'?'selected':''}>Dual-GPU Peer</option><option value="single" ${m.gpuMode==='single'?'selected':''}>Single GPU</option><option value="auto" ${m.gpuMode==='auto'?'selected':''}>Auto</option>`
             : `<option value="layer" ${(m.splitMode||'layer')==='layer'?'selected':''}>Layer split</option><option value="row" ${m.splitMode==='row'?'selected':''}>Row split</option><option value="none" ${m.splitMode==='none'?'selected':''}>Single GPU</option>`
           }
         </select>
       </label>
       <label class="f"><span>${isB ? 'Single GPU #' : 'Main GPU'}</span><input id="mcGpuIdx" type="number" value="${esc(isB ? (m.gpuDevice ?? 0) : (m.mainGpu ?? 0))}"></label>
       <label class="f"><span>${isB ? 'Reserve MiB' : 'Tensor Split'}</span><input id="mcRes" value="${esc(isB ? (m.peerReserveMib ?? 128) : (m.tensorSplit || ''))}"></label>
+    </div>
+    <div class="fgrid">
+      <label class="f"><span>Reasoning Effort</span>
+        <select id="mcReason">
+          ${[['','Server default'],['none','none'],['low','low'],['medium','medium'],['high','high'],['xhigh','xhigh'],['max','max']].map(([v,l]) => `<option value="${v}" ${(m.reasoningEffort||'')===v?'selected':''}>${l}</option>`).join('')}
+        </select>
+      </label>
+      <label class="f"><span>Optional API-Key Env Var</span><input id="mcKeyEnv" value="${esc(m.apiKeyEnv || '')}" placeholder="Variable name, not secret"></label>
     </div>
     <div class="row" style="margin-bottom:8px;">
       <label class="row" style="gap:4px;"><input type="checkbox" id="mcPeer" style="width:auto;" ${m.peerExclusive?'checked':''}><span class="mono" style="font-size:10.5px;">Peer Exclusive</span></label>
@@ -1455,18 +1526,19 @@ function renderModelsCfgPanel() {
     if (!box) return;
     box.innerHTML = S.discovered.map((d, i) => `
       <div class="lib-item" data-di="${i}">
-        <strong class="mono" style="font-size:11.5px;">${esc(d.label || d.id)}</strong>
-        <div class="muted mono" style="font-size:10px;word-break:break-all;">${esc(d.modelPath || d.strataConfig || d.id)}</div>
+        <strong class="mono" style="font-size:11.5px;">${esc(d.label || d.modelId || d.id)}</strong>
+        <div class="muted mono" style="font-size:10px;word-break:break-all;">${esc(d.modelPath || d.configPath || d.modelId || d.id)}</div>
       </div>
     `).join('') || '<div class="muted mono" style="font-size:10.5px;">Click Scan Local & Live to list available weights.</div>';
     box.querySelectorAll('.lib-item').forEach(el => el.addEventListener('click', () => {
       const it = S.discovered[Number(el.dataset.di)];
       if (!it) return;
-      $('mcId').value = it.id || '';
+      $('mcId').value = it.modelId || it.id || '';
       if (it.modelPath) $('mcFile').value = it.modelPath;
-      if (it.strataConfig) $('mcFile').value = it.strataConfig;
-      if (it.executable) $('mcExe').value = it.executable;
-      toast('Selected ' + it.id + ' — click Save Profile.');
+      if (it.configPath) $('mcFile').value = it.configPath;
+      if (it.executablePath) $('mcExe').value = it.executablePath;
+      if (it.contextWindow) $('mcCtx').value = it.contextWindow;
+      toast('Selected ' + (it.modelId || it.id) + ' — click Save Profile.');
     }));
   };
 
@@ -1478,10 +1550,47 @@ function renderModelsCfgPanel() {
     } catch (e) { toast(e.message, 'err'); }
   };
 
+  $('btnMcOpenSettings').addEventListener('click', () => applyPreset('settings'));
+  $('btnMcAddFolder').addEventListener('click', async () => {
+    try {
+      const chosen = await browsePath('folder', 'all', 'Select local model folder (Basalt / GGUF / Strata)');
+      if (!chosen) return;
+      const next = [...roots, chosen];
+      S.localSettings = await api('/api/settings/save', 'POST', { modelRoots: next });
+      toast('Added model folder: ' + chosen);
+      renderModelsCfgPanel();
+      renderLocalSettingsPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  body.querySelectorAll('[data-rmroot]').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      const idx = Number(btn.dataset.rmroot);
+      const next = roots.filter((_, i) => i !== idx);
+      S.localSettings = await api('/api/settings/save', 'POST', { modelRoots: next });
+      toast('Removed model folder.');
+      renderModelsCfgPanel();
+      renderLocalSettingsPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  }));
+  $('btnMcBrowseExe').addEventListener('click', async () => {
+    try { const p = await browsePath('file', 'exe', 'Select inference server executable (.exe)'); if (p) $('mcExe').value = p; }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnMcBrowseFile').addEventListener('click', async () => {
+    try {
+      const nb = $('mcBackend').value;
+      const flt = nb === 'basalt' ? 'basalt' : (nb === 'llamacpp' ? 'gguf' : 'json');
+      const p = await browsePath('file', flt, 'Select local weights or config file');
+      if (p) $('mcFile').value = p;
+    } catch (e) { toast(e.message, 'err'); }
+  });
+
   $('mcBackend').addEventListener('change', () => {
     const nb = $('mcBackend').value;
     const def = (S.overview.backends && S.overview.backends[nb]) || {};
     if (def.baseUrl) $('mcUrl').value = def.baseUrl;
+    if (nb === 'basalt' && cfg && cfg.basaltExecutable) $('mcExe').value = cfg.basaltExecutable;
+    else if (nb === 'llamacpp' && cfg && cfg.llamaServerExecutable) $('mcExe').value = cfg.llamaServerExecutable;
     scan();
   });
   $('btnMcScan').addEventListener('click', scan);
@@ -1495,10 +1604,13 @@ function renderModelsCfgPanel() {
       pm.baseUrl = $('mcUrl').value.trim();
       pm.modelId = $('mcId').value.trim();
       pm.contextWindow = Number($('mcCtx').value) || 131072;
-      pm.executable = $('mcExe').value.trim();
-      if (nb === 'strata') pm.strataConfig = $('mcFile').value.trim(); else pm.modelPath = $('mcFile').value.trim();
+      pm.executablePath = $('mcExe').value.trim();
+      if (nb === 'strata') pm.configPath = $('mcFile').value.trim(); else pm.modelPath = $('mcFile').value.trim();
       pm.kvMode = $('mcKv').value;
-      if (nb === 'basalt') { pm.gpuMode = $('mcGpuMode').value; pm.gpuDevice = Number($('mcGpuIdx').value)||0; pm.peerReserveMib = Number($('mcRes').value)||128; pm.peerExclusive = $('mcPeer').checked; pm.vision = $('mcVis').checked; }
+      pm.reasoningEffort = $('mcReason').value;
+      pm.apiKeyEnv = $('mcKeyEnv').value.trim();
+      pm.vision = $('mcVis').checked;
+      if (nb === 'basalt') { pm.gpuMode = $('mcGpuMode').value; pm.gpuDevice = Number($('mcGpuIdx').value)||0; pm.peerReserveMib = Number($('mcRes').value)||128; pm.peerExclusive = $('mcPeer').checked; }
       else if (nb === 'llamacpp') { pm.splitMode = $('mcGpuMode').value; pm.mainGpu = Number($('mcGpuIdx').value)||0; pm.tensorSplit = $('mcRes').value.trim(); }
       await api('/api/profile/save', 'POST', { profile, revision: st.revision, saveAsNew: false });
       toast('Saved model profile!');
@@ -1632,53 +1744,433 @@ function renderChatPanel() {
   $('dcClear').addEventListener('click', () => { S.chatHistory = []; renderChatPanel(); });
 }
 
-// 12. MEMORY & DIAGNOSTICS
+// 12. LOCAL MODEL FOLDERS & PATHS SETTINGS
+async function renderLocalSettingsPanel() {
+  const body = $('wbody-local_settings');
+  if (!body) return;
+  const cfg = await ensureLocalSettings();
+  if (!cfg) { body.innerHTML = '<div class="muted mono">Unable to read local settings.</div>'; return; }
+  const roots = cfg.modelRoots || [];
+  if ($('wsub-local_settings')) $('wsub-local_settings').textContent = `${roots.length} model folder(s)`;
+  body.innerHTML = `
+    <div class="sub-card">
+      <div class="row between" style="margin-bottom:6px;">
+        <span class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;">LOCAL MODEL FOLDERS (ModelRoots)</span>
+        <button class="hud-btn primary" id="btnLsBrowseRoot">+ Browse Folder</button>
+      </div>
+      <div class="row" style="gap:5px;margin-bottom:7px;flex-wrap:nowrap;">
+        <input id="lsNewRoot" placeholder="Paste folder path (e.g. D:\\Models) and click Add">
+        <button class="hud-btn" id="btnLsAddRoot">Add</button>
+      </div>
+      <div id="lsRootsBox">
+        ${roots.map((r, i) => `
+          <div class="row between" style="padding:5px 7px;background:#05090f;border:1px solid var(--line);border-radius:3px;margin-bottom:4px;">
+            <span class="mono" style="font-size:11.5px;word-break:break-all;">${esc(r)}</span>
+            <button class="hud-btn danger" data-lsrm="${i}" style="padding:2px 7px;">Remove</button>
+          </div>
+        `).join('') || '<div class="muted mono" style="font-size:11px;">No local model folders configured yet.</div>'}
+      </div>
+    </div>
+    <div class="fgrid" style="grid-template-columns:1fr;">
+      <label class="f"><span>Default Basalt Executable (.exe)</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="lsBasalt" value="${esc(cfg.basaltExecutable || '')}"><button class="hud-btn" data-lsbr="lsBasalt:file:exe">...</button></div>
+      </label>
+      <label class="f"><span>Default llama-server Executable (.exe)</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="lsLlama" value="${esc(cfg.llamaServerExecutable || '')}"><button class="hud-btn" data-lsbr="lsLlama:file:exe">...</button></div>
+      </label>
+      <label class="f"><span>Strata Installation Folder</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="lsStrata" value="${esc(cfg.strataRoot || '')}"><button class="hud-btn" data-lsbr="lsStrata:folder:all">...</button></div>
+      </label>
+      <label class="f"><span>Default Workspace Root</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="lsWork" value="${esc(cfg.workspaceRoot || '')}"><button class="hud-btn" data-lsbr="lsWork:folder:all">...</button></div>
+      </label>
+      <label class="f"><span>MiniMax H3 Output Folder</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="lsH3Out" value="${esc(cfg.h3OutputDir || '')}"><button class="hud-btn" data-lsbr="lsH3Out:folder:all">...</button></div>
+      </label>
+    </div>
+    <div class="fgrid">
+      <label class="f"><span>H3 Primary Port</span><input id="lsH3P1" type="number" value="${esc(cfg.h3PrimaryPort || 8191)}"></label>
+      <label class="f"><span>H3 Secondary Port</span><input id="lsH3P2" type="number" value="${esc(cfg.h3SecondaryPort || 8192)}"></label>
+    </div>
+    <div class="row between">
+      <span class="muted mono" style="font-size:10.5px;">Saved privately to config.local.json</span>
+      <button class="hud-btn primary" id="btnLsSave">Save Paths</button>
+    </div>
+  `;
+
+  const saveRoots = async (nextRoots) => {
+    S.localSettings = await api('/api/settings/save', 'POST', { modelRoots: nextRoots });
+    toast('Updated local model folders.');
+    renderLocalSettingsPanel();
+    renderModelsCfgPanel();
+  };
+  $('btnLsBrowseRoot').addEventListener('click', async () => {
+    try { const p = await browsePath('folder', 'all', 'Select local model folder'); if (p) await saveRoots([...roots, p]); }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnLsAddRoot').addEventListener('click', async () => {
+    const p = $('lsNewRoot').value.trim();
+    if (!p) return;
+    try { await saveRoots([...roots, p]); } catch (e) { toast(e.message, 'err'); }
+  });
+  body.querySelectorAll('[data-lsrm]').forEach(btn => btn.addEventListener('click', async () => {
+    try { await saveRoots(roots.filter((_, i) => i !== Number(btn.dataset.lsrm))); } catch (e) { toast(e.message, 'err'); }
+  }));
+  body.querySelectorAll('[data-lsbr]').forEach(btn => btn.addEventListener('click', async () => {
+    const [inpId, mode, flt] = btn.dataset.lsbr.split(':');
+    try { const p = await browsePath(mode, flt, 'Select path'); if (p && $(inpId)) $(inpId).value = p; }
+    catch (e) { toast(e.message, 'err'); }
+  }));
+  $('btnLsSave').addEventListener('click', async () => {
+    try {
+      S.localSettings = await api('/api/settings/save', 'POST', {
+        basaltExecutable: $('lsBasalt').value.trim(),
+        llamaServerExecutable: $('lsLlama').value.trim(),
+        strataRoot: $('lsStrata').value.trim(),
+        workspaceRoot: $('lsWork').value.trim(),
+        h3OutputDir: $('lsH3Out').value.trim(),
+        h3PrimaryPort: Number($('lsH3P1').value) || 8191,
+        h3SecondaryPort: Number($('lsH3P2').value) || 8192,
+      });
+      toast('Saved local paths to config.local.json.');
+      renderLocalSettingsPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+}
+
+// 13. PROFILES, PROMPTS, SAMPLING & BRIDGES
+async function renderProfilesPromptsPanel() {
+  const body = $('wbody-profiles_prompts');
+  if (!body || !S.overview) return;
+  const st = S.overview.state;
+  const p = st.active;
+  const presets = st.presets || [];
+  if ($('wsub-profiles_prompts')) $('wsub-profiles_prompts').textContent = p.name;
+  body.innerHTML = `
+    <div class="fgrid">
+      <label class="f"><span>Active Profile</span>
+        <select id="ppSelect">${(st.profiles || []).map(x => `<option value="${esc(x.id)}" ${x.id===st.activeId?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+      </label>
+      <label class="f"><span>Profile Name</span><input id="ppName" value="${esc(p.name || '')}"></label>
+      <label class="f"><span>Workspace Folder</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="ppWork" value="${esc(p.workspaceRoot || '')}"><button class="hud-btn" id="btnPpWork">...</button></div>
+      </label>
+      <label class="f"><span>Prompt Preset</span>
+        <select id="ppPreset">${presets.map(pr => `<option value="${esc(pr.id)}" ${p.preset===pr.id?'selected':''}>${esc(pr.name || pr.id)}</option>`).join('')}</select>
+      </label>
+    </div>
+    <div class="row" style="margin-bottom:6px;">
+      <label class="row" style="gap:5px;"><input type="checkbox" id="ppUseInst" style="width:auto;" ${p.useInstructions?'checked':''}><span class="mono" style="font-size:11px;">Use custom instructions</span></label>
+      <button class="hud-btn" id="btnPpLoadPreset" style="margin-left:auto;">Load Preset Text</button>
+    </div>
+    <textarea id="ppInst" rows="4" style="margin-bottom:8px;font-family:var(--mono);font-size:12px;">${esc(p.instructions || '')}</textarea>
+    <div class="fgrid">
+      <label class="f"><span>Temperature (0-2)</span><input id="ppTemp" type="number" step="0.05" min="0" max="2" value="${esc(p.temperature ?? 0.7)}"></label>
+      <label class="f"><span>Top-P (0.01-1)</span><input id="ppTopP" type="number" step="0.05" min="0.01" max="1" value="${esc(p.topP ?? 0.9)}"></label>
+      <label class="f"><span>Max Output Tokens</span><input id="ppMaxTok" type="number" min="64" max="65536" value="${esc(p.maxOutputTokens ?? 4096)}"></label>
+      <label class="f"><span>Unreal Engine Python (optional)</span>
+        <div class="row" style="flex-wrap:nowrap;gap:4px;"><input id="ppUePy" value="${esc(p.enginePython || '')}"><button class="hud-btn" id="btnPpUePy">...</button></div>
+      </label>
+    </div>
+    <div class="row" style="gap:12px;margin-bottom:10px;">
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppSamp" style="width:auto;" ${p.overrideSampling?'checked':''}><span class="mono" style="font-size:11px;">Override sampling</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppCont" style="width:auto;" ${p.autoContinue!==false?'checked':''}><span class="mono" style="font-size:11px;">Auto-continue</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppMem" style="width:auto;" ${p.useMemory?'checked':''}><span class="mono" style="font-size:11px;">Include Memory</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppBlender" style="width:auto;" ${p.useBlender?'checked':''}><span class="mono" style="font-size:11px;">Blender MCP</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppAndroid" style="width:auto;" ${p.useAndroid?'checked':''}><span class="mono" style="font-size:11px;">Android/ADB</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppTrain" style="width:auto;" ${p.allowTraining?'checked':''}><span class="mono" style="font-size:11px;">Allow LoRA Training</span></label>
+    </div>
+    <div class="row">
+      <button class="hud-btn primary" id="btnPpSave">Save Profile</button>
+      <button class="hud-btn" id="btnPpSaveNew">Save As New Profile</button>
+    </div>
+  `;
+
+  $('ppSelect').addEventListener('change', async (e) => {
+    try { await api('/api/profile/switch', 'POST', { id: e.target.value }); toast('Switched profile.'); await refreshOverview(true); renderProfilesPromptsPanel(); renderModelsCfgPanel(); }
+    catch (err) { toast(err.message, 'err'); }
+  });
+  $('btnPpWork').addEventListener('click', async () => {
+    try { const f = await browsePath('folder', 'all', 'Select project workspace folder'); if (f) $('ppWork').value = f; }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnPpUePy').addEventListener('click', async () => {
+    try { const f = await browsePath('folder', 'all', 'Select Unreal Engine Python folder'); if (f) $('ppUePy').value = f; }
+    catch (e) { toast(e.message, 'err'); }
+  });
+  $('btnPpLoadPreset').addEventListener('click', () => {
+    const pr = presets.find(x => x.id === $('ppPreset').value);
+    if (pr) { $('ppInst').value = pr.text || ''; $('ppUseInst').checked = true; toast('Loaded preset: ' + (pr.name || pr.id)); }
+  });
+  const doSave = async (saveAsNew) => {
+    try {
+      const cand = JSON.parse(JSON.stringify(p));
+      cand.name = $('ppName').value.trim();
+      cand.workspaceRoot = $('ppWork').value.trim();
+      cand.enginePython = $('ppUePy').value.trim();
+      cand.preset = $('ppPreset').value;
+      cand.useInstructions = $('ppUseInst').checked;
+      cand.instructions = $('ppInst').value;
+      cand.overrideSampling = $('ppSamp').checked;
+      cand.temperature = Number($('ppTemp').value);
+      cand.topP = Number($('ppTopP').value);
+      cand.maxOutputTokens = parseInt($('ppMaxTok').value, 10) || 4096;
+      cand.autoContinue = $('ppCont').checked;
+      cand.useMemory = $('ppMem').checked;
+      cand.useBlender = $('ppBlender').checked;
+      cand.useAndroid = $('ppAndroid').checked;
+      cand.allowTraining = $('ppTrain').checked;
+      await api('/api/profile/save', 'POST', { profile: cand, revision: st.revision, saveAsNew });
+      toast(saveAsNew ? 'Created new profile!' : 'Saved profile settings!');
+      await refreshOverview(true);
+      renderProfilesPromptsPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  $('btnPpSave').addEventListener('click', () => doSave(false));
+  $('btnPpSaveNew').addEventListener('click', () => doSave(true));
+}
+
+// 14. UPDATE CENTER (READ-ONLY COMPONENT CHECKS)
+function renderUpdateCenterPanel() {
+  const body = $('wbody-update_center');
+  if (!body) return;
+  const rep = S.updatesReport;
+  const sum = rep && rep.summary ? rep.summary : null;
+  if ($('wsub-update_center')) $('wsub-update_center').textContent = S.updatesChecking ? 'CHECKING...' : (sum ? `${sum.available} updates · ${sum.review} review · ${sum.current} ok` : 'READ-ONLY');
+  const stateLabel = { available:'UPDATE', current:'CURRENT', ahead:'DEV', review:'REVIEW', unavailable:'OFFLINE', unknown:'UNTRACKED', 'no-release':'NO REL' };
+  const stateCls = { available:'amber', current:'green', ahead:'green', review:'', unavailable:'red', unknown:'', 'no-release':'' };
+  const comps = (rep && rep.components) || [];
+  const sel = S.updatesSelected;
+
+  body.innerHTML = `
+    <div class="row between" style="margin-bottom:8px;">
+      <div class="row" style="gap:8px;">
+        <button class="hud-btn primary" id="btnUcCheck" ${S.updatesChecking?'disabled':''}>${S.updatesChecking ? 'Checking...' : 'Check Everything'}</button>
+        <label class="row" style="gap:4px;"><input type="checkbox" id="ucPre" style="width:auto;" ${S.updatesPreviews?'checked':''}><span class="mono" style="font-size:11px;">Include previews</span></label>
+      </div>
+      <span class="muted mono" style="font-size:10.5px;">Read-only · never auto-installs</span>
+    </div>
+    ${sel ? `
+      <div class="sub-card" style="border-color:var(--cyan);margin-bottom:8px;">
+        <div class="row between"><strong>${esc(sel.name)}</strong><span class="badge ${stateCls[sel.state]||''}">${stateLabel[sel.state]||esc(sel.state)}</span></div>
+        <div class="muted" style="font-size:12px;margin:4px 0 6px;">${esc(sel.detail)}</div>
+        <div class="row" style="gap:6px;">
+          ${sel.url ? `<a class="hud-btn" href="${esc(sel.url)}" target="_blank" rel="noopener">Review Source &nearr;</a>` : ''}
+          ${sel.trackingKey ? `
+            <input id="ucRepo" value="${esc(sel.sourceRepo || '')}" placeholder="owner/repo on HF" style="flex:1;min-width:160px;">
+            <input id="ucSha" value="" placeholder="commit SHA (optional)" style="width:150px;">
+            <button class="hud-btn primary" id="btnUcTrack">Save Model Card</button>
+          ` : ''}
+        </div>
+      </div>
+    ` : ''}
+    ${comps.length ? `
+      <table><thead><tr><th>Component</th><th>Installed</th><th>Latest</th><th>Status</th></tr></thead><tbody>
+        ${comps.map((c, i) => `<tr data-uci="${i}" style="cursor:pointer;">
+          <td class="mono">${esc(c.name)}</td>
+          <td class="mono muted">${esc(c.installed)}</td>
+          <td class="mono">${esc(c.latest)}</td>
+          <td><span class="badge ${stateCls[c.state]||''}">${stateLabel[c.state]||esc(c.state)}</span></td>
+        </tr>`).join('')}
+      </tbody></table>
+    ` : `<div class="muted mono" style="font-size:11.5px;padding:12px 0;">${S.updatesChecking ? 'Checking launcher, Strata, Harness, recorded models, skills & user plugins...' : 'Click Check Everything to run a read-only check across all components.'}</div>`}
+  `;
+
+  $('ucPre').addEventListener('change', (e) => { S.updatesPreviews = e.target.checked; });
+  $('btnUcCheck').addEventListener('click', async () => {
+    S.updatesChecking = true; S.updatesSelected = null; renderUpdateCenterPanel();
+    try {
+      S.updatesReport = await api('/api/updates?previews=' + (S.updatesPreviews ? '1' : '0'));
+      toast('Update check complete.');
+    } catch (e) { toast(e.message, 'err'); }
+    S.updatesChecking = false;
+    renderUpdateCenterPanel();
+  });
+  body.querySelectorAll('[data-uci]').forEach(tr => tr.addEventListener('click', () => {
+    S.updatesSelected = comps[Number(tr.dataset.uci)];
+    renderUpdateCenterPanel();
+  }));
+  if ($('btnUcTrack') && sel) {
+    $('btnUcTrack').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/updates/track', 'POST', { key: sel.trackingKey, repo: $('ucRepo').value.trim(), revision: $('ucSha').value.trim() });
+        toast(r.note || 'Saved model card.');
+      } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+}
+
+// 15. SKILLS & WORKFLOW TEMPLATES (13 BUNDLED)
+async function renderSkillsPanel() {
+  const body = $('wbody-skills_lib');
+  if (!body) return;
+  if (!S.skillsData) {
+    body.innerHTML = '<div class="muted mono">Loading bundled skills...</div>';
+    try { S.skillsData = await api('/api/skills'); } catch (e) { body.innerHTML = esc(e.message); return; }
+  }
+  const items = S.skillsData.items || [];
+  if ($('wsub-skills_lib')) $('wsub-skills_lib').textContent = `${items.length} entries`;
+  const sel = S.skillSelected;
+  body.innerHTML = `
+    ${sel ? `
+      <div class="sub-card" style="border-color:var(--emerald);margin-bottom:8px;">
+        <div class="row between"><strong>${esc(sel.name || sel.id)}</strong><button class="hud-btn" id="btnSkClose">Close</button></div>
+        <div class="muted" style="font-size:12px;margin:4px 0;">${esc(sel.summary || sel.description || '')}</div>
+        ${sel.content ? `<pre class="term" style="max-height:220px;overflow:auto;white-space:pre-wrap;margin-top:6px;">${esc(sel.content)}</pre>` : ''}
+      </div>
+    ` : ''}
+    ${items.map((it, i) => `
+      <div class="lib-item" data-ski="${i}">
+        <div class="row between"><strong class="mono" style="font-size:12px;">${esc(it.name || it.id)}</strong><span class="badge ${it.origin==='original'?'green':''}">${esc(it.origin || it.kind || 'skill')}</span></div>
+        <div class="muted" style="font-size:11.5px;margin-top:2px;">${esc((it.summary || it.description || '').slice(0, 120))}</div>
+      </div>
+    `).join('')}
+  `;
+  if ($('btnSkClose')) $('btnSkClose').addEventListener('click', () => { S.skillSelected = null; renderSkillsPanel(); });
+  body.querySelectorAll('[data-ski]').forEach(el => el.addEventListener('click', () => {
+    S.skillSelected = items[Number(el.dataset.ski)];
+    renderSkillsPanel();
+  }));
+}
+
+// 16. MEMORY, DIAGNOSTICS, PLUGINS & TRAINING
 async function renderMemoryDiagPanel() {
   const body = $('wbody-memory_diag');
   if (!body) return;
   body.innerHTML = `
     <div class="row" style="margin-bottom:7px;">
-      <button class="hud-btn ${S.memTab==='memory'?'active':''}" id="mdTabMem">Project Memory</button>
+      <button class="hud-btn ${S.memTab==='memory'?'active':''}" id="mdTabMem">Memory</button>
       <button class="hud-btn ${S.memTab==='diag'?'active':''}" id="mdTabDiag">Diagnostics</button>
+      <button class="hud-btn ${S.memTab==='plugins'?'active':''}" id="mdTabPlug">Plugins</button>
+      <button class="hud-btn ${S.memTab==='train'?'active':''}" id="mdTabTrain">Training</button>
       <button class="hud-btn" id="mdRefresh" style="margin-left:auto;">Refresh</button>
     </div>
     <div id="mdBody"><div class="muted mono">Loading...</div></div>
   `;
   $('mdTabMem').addEventListener('click', () => { S.memTab = 'memory'; renderMemoryDiagPanel(); });
   $('mdTabDiag').addEventListener('click', () => { S.memTab = 'diag'; renderMemoryDiagPanel(); });
+  $('mdTabPlug').addEventListener('click', () => { S.memTab = 'plugins'; renderMemoryDiagPanel(); });
+  $('mdTabTrain').addEventListener('click', () => { S.memTab = 'train'; renderMemoryDiagPanel(); });
   $('mdRefresh').addEventListener('click', () => renderMemoryDiagPanel());
 
   const box = $('mdBody');
   try {
     if (S.memTab === 'memory') {
-      const r = await api('/api/memory');
+      const r = await api(`/api/memory?archived=${S.memArchived?1:0}&q=${encodeURIComponent(S.memQuery)}`);
       S.memItems = r.items || [];
+      const ed = S.memEditing || { id: '', updated: '', title: '', body: '', source: '', kind: 'fact', pinned: false, verified: false };
       box.innerHTML = `
-        <div class="row" style="margin-bottom:6px;">
-          <input id="mQuickTitle" placeholder="Memory title..." style="flex:1;">
-          <button class="hud-btn primary" id="mQuickAdd">+ Save</button>
+        <div class="row" style="margin-bottom:6px;flex-wrap:nowrap;">
+          <input id="mSearch" value="${esc(S.memQuery)}" placeholder="Search project notes..." style="flex:1;">
+          <label class="row" style="gap:4px;white-space:nowrap;"><input type="checkbox" id="mArchView" style="width:auto;" ${S.memArchived?'checked':''}><span class="mono" style="font-size:11px;">Archive</span></label>
         </div>
-        <textarea id="mQuickBody" rows="2" placeholder="Fact, decision, or preference..." style="margin-bottom:6px;"></textarea>
-        ${S.memItems.map(it => `
-          <div class="sub-card">
-            <div class="row between"><strong>${esc(it.title)}</strong><span class="badge">${esc(it.kind)}</span></div>
-            <div class="muted" style="font-size:11px;margin-top:3px;">${esc(it.body)}</div>
+        <div class="sub-card">
+          <div class="row" style="margin-bottom:5px;flex-wrap:nowrap;">
+            <input id="mQuickTitle" value="${esc(ed.title)}" placeholder="Memory title..." style="flex:1;">
+            <select id="mKind" style="width:110px;">
+              ${['fact','decision','task','handoff'].map(k => `<option value="${k}" ${ed.kind===k?'selected':''}>${k}</option>`).join('')}
+            </select>
+          </div>
+          <textarea id="mQuickBody" rows="3" placeholder="Fact, decision, or preference..." style="margin-bottom:5px;">${esc(ed.body)}</textarea>
+          <input id="mSource" value="${esc(ed.source || '')}" placeholder="Source or evidence (optional)" style="margin-bottom:6px;">
+          <div class="row" style="gap:8px;margin-bottom:6px;">
+            <label class="row" style="gap:4px;"><input type="checkbox" id="mPin" style="width:auto;" ${ed.pinned?'checked':''}><span class="mono" style="font-size:10.5px;">Pin</span></label>
+            <label class="row" style="gap:4px;"><input type="checkbox" id="mVer" style="width:auto;" ${ed.verified?'checked':''}><span class="mono" style="font-size:10.5px;">User verified</span></label>
+            <button class="hud-btn primary" id="mQuickAdd" style="margin-left:auto;">Save</button>
+            <button class="hud-btn" id="mNewBtn">New</button>
+            ${ed.id ? `<button class="hud-btn danger" id="mArchBtn">${S.memArchived?'Restore':'Archive'}</button>` : ''}
+          </div>
+          <div class="row" style="gap:6px;">
+            <button class="hud-btn" id="mPreviewBtn">Context Preview</button>
+            <button class="hud-btn" id="mExportBtn">Export Handoff .md</button>
+          </div>
+        </div>
+        ${S.memPreview ? `<div class="sub-card" style="border-color:var(--cyan);"><div class="row between"><strong class="mono" style="font-size:11px;">CONTEXT PREVIEW</strong><button class="hud-btn" id="mClosePrev">Close</button></div><pre class="term" style="max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:4px;">${esc(S.memPreview)}</pre></div>` : ''}
+        ${S.memItems.map((it, i) => `
+          <div class="lib-item" data-mi="${i}">
+            <div class="row between"><strong>${it.pinned ? '&#9733; ' : ''}${esc(it.title)}</strong><span><span class="badge ${it.verified?'green':''}">${esc(it.kind)}</span></span></div>
+            <div class="muted" style="font-size:11.5px;margin-top:3px;">${esc(it.body.slice(0, 140))}</div>
           </div>
         `).join('') || '<div class="muted mono" style="font-size:11px;">No project memory items yet.</div>'}
       `;
+      $('mSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { S.memQuery = e.target.value; renderMemoryDiagPanel(); } });
+      $('mArchView').addEventListener('change', (e) => { S.memArchived = e.target.checked; S.memEditing = null; renderMemoryDiagPanel(); });
+      $('mNewBtn').addEventListener('click', () => { S.memEditing = null; renderMemoryDiagPanel(); });
+      if ($('mClosePrev')) $('mClosePrev').addEventListener('click', () => { S.memPreview = ''; renderMemoryDiagPanel(); });
       $('mQuickAdd').addEventListener('click', async () => {
         try {
-          await api('/api/memory/save', 'POST', { title: $('mQuickTitle').value.trim(), body: $('mQuickBody').value.trim(), kind: 'fact', pinned: true, verified: true });
-          toast('Memory saved.');
-          renderMemoryDiagPanel();
+          await api('/api/memory/save', 'POST', {
+            id: ed.id || '', updated: ed.updated || '',
+            title: $('mQuickTitle').value.trim(), body: $('mQuickBody').value.trim(),
+            source: $('mSource').value.trim(), kind: $('mKind').value,
+            pinned: $('mPin').checked, verified: $('mVer').checked,
+          });
+          S.memEditing = null; toast('Memory saved locally.'); renderMemoryDiagPanel();
         } catch (e) { toast(e.message, 'err'); }
       });
-    } else {
+      if ($('mArchBtn')) $('mArchBtn').addEventListener('click', async () => {
+        try { await api('/api/memory/archive', 'POST', { id: ed.id, restore: S.memArchived }); S.memEditing = null; toast(S.memArchived?'Restored.':'Archived.'); renderMemoryDiagPanel(); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+      $('mPreviewBtn').addEventListener('click', async () => {
+        try { const p = await api('/api/memory/preview?q=' + encodeURIComponent(S.memQuery)); S.memPreview = (p.note || '') + '\n\n' + (p.text || '(empty)'); renderMemoryDiagPanel(); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+      $('mExportBtn').addEventListener('click', async () => {
+        try {
+          const h = await api('/api/memory/handoff');
+          const blob = new Blob([h.markdown || ''], { type: 'text/markdown;charset=utf-8' });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'aibrainworx-project-handoff.md'; a.click();
+          toast('Downloaded aibrainworx-project-handoff.md');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+      box.querySelectorAll('[data-mi]').forEach(el => el.addEventListener('click', () => {
+        S.memEditing = S.memItems[Number(el.dataset.mi)]; renderMemoryDiagPanel();
+      }));
+    } else if (S.memTab === 'diag') {
       const r = await api('/api/diagnostics');
-      S.diagRows = r.rows || [];
-      box.innerHTML = `<table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>
-        ${S.diagRows.map(row => `<tr><td class="mono">${esc(row.name || row.item)}</td><td><span class="badge ${/ready|ok|pass/i.test(row.status||'')?'green':''}">${esc(row.status)}</span></td><td class="muted">${esc(row.detail)}</td></tr>`).join('')}
-      </tbody></table>`;
+      S.diagRows = r.rows || []; S.diagNote = r.note || '';
+      box.innerHTML = `
+        <div class="row between" style="margin-bottom:6px;">
+          <span class="muted mono" style="font-size:11px;">v${esc(r.version || '')} · Privacy-clean report</span>
+          <button class="hud-btn" id="btnDiagCopy">Copy Report</button>
+        </div>
+        <table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+          ${S.diagRows.map(row => `<tr><td class="mono">${esc(row.name || row.item)}</td><td><span class="badge ${/ready|ok|pass/i.test(row.status||'')?'green':(/optional/i.test(row.status||'')?'':'amber')}">${esc(row.status)}</span></td><td class="muted">${esc(row.detail)}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="muted" style="font-size:11px;margin-top:6px;">${esc(S.diagNote)}</div>
+      `;
+      $('btnDiagCopy').addEventListener('click', () => {
+        const txt = S.diagRows.map(x => `${x.name}: [${x.status}] ${x.detail}`).join('\n') + '\n' + S.diagNote;
+        navigator.clipboard?.writeText(txt).then(() => toast('Diagnostics copied.')).catch(() => toast('Copy unavailable.', 'err'));
+      });
+    } else if (S.memTab === 'plugins') {
+      const r = await api('/api/plugins');
+      const plugs = r.plugins || [];
+      box.innerHTML = `
+        <div class="sub-card"><div class="mono" style="font-size:11px;color:var(--muted);">PLUGINS FOLDER</div><div class="mono" style="font-size:11.5px;word-break:break-all;margin-top:2px;">${esc(r.folder || '')}</div></div>
+        ${plugs.map(p => `<div class="sub-card"><div class="row between"><strong>${esc(p.name || p.id)}</strong><span class="badge ${p.state==='enabled'?'green':''}">${esc(p.state || 'installed')}</span></div><div class="muted mono" style="font-size:11px;">v${esc(p.version || '?')} · ${esc((p.hooks||[]).join(', '))}</div></div>`).join('') || '<div class="muted mono" style="font-size:11.5px;padding:8px 0;">No external user plugins installed. Plugins live outside the app folder and require explicit approval.</div>'}
+      `;
+    } else {
+      const r = await api('/api/training');
+      const ts = r.settings || {};
+      box.innerHTML = `
+        <div class="row between" style="margin-bottom:6px;">
+          <span class="badge ${r.allowTraining?'green':''}">${r.allowTraining ? 'TRAINING ENABLED' : 'OPT-IN DISABLED'}</span>
+          <button class="hud-btn primary" id="btnTrPreflight">Run Preflight</button>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-bottom:8px;">Experimental offline tiny-text LoRA (&le;1B dense HF safetensors). Enable "Allow LoRA Training" in Profiles &amp; Prompts.</div>
+        <div class="sub-card mono" style="font-size:11px;line-height:1.5;">
+          <div>Rank: <strong>${esc(ts.rank)}</strong> · Max Len: <strong>${esc(ts.maxLength)}</strong> · Steps: <strong>${esc(ts.maxSteps)}</strong> · CUDA: <strong>${ts.useCuda?'Yes':'CPU'}</strong></div>
+          <div class="muted" style="word-break:break-all;">Model: ${esc(ts.modelPath || '(not set)')}</div>
+          <div class="muted" style="word-break:break-all;">Dataset: ${esc(ts.datasetPath || '(not set)')}</div>
+        </div>
+        ${S.trainingPreflight ? `<pre class="term" style="max-height:160px;overflow:auto;white-space:pre-wrap;">${esc(JSON.stringify(S.trainingPreflight, null, 2))}</pre>` : ''}
+      `;
+      $('btnTrPreflight').addEventListener('click', async () => {
+        try { S.trainingPreflight = await api('/api/training/preflight', 'POST', {}); toast('Training preflight complete.'); renderMemoryDiagPanel(); }
+        catch (e) { S.trainingPreflight = { error: e.message }; toast(e.message, 'err'); renderMemoryDiagPanel(); }
+      });
     }
   } catch (e) { box.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
 }

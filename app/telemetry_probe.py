@@ -48,39 +48,87 @@ def _ft_int(ft: _FILETIME) -> int:
     return (int(ft.dwHighDateTime) << 32) | int(ft.dwLowDateTime)
 
 
-def probe_host_cpu_ram() -> dict:
-    """Instant Windows CPU % and RAM telemetry via kernel32 ctypes."""
+def _probe_linux_cpu_ram() -> dict:
+    """Instant Linux CPU % (/proc/stat delta) and RAM (/proc/meminfo)."""
     global _PREV_CPU
     cpu_pct: float | None = None
     ram = dict(totalGb=0.0, usedGb=0.0, availGb=0.0, pct=0)
-    if os.name == 'nt':
-        try:
-            k32 = ctypes.windll.kernel32
-            idle, kernel, user = _FILETIME(), _FILETIME(), _FILETIME()
-            if k32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
-                cur = (_ft_int(idle), _ft_int(kernel), _ft_int(user))
-                with _CPU_LOCK:
-                    prev = _PREV_CPU
-                    _PREV_CPU = cur
-                if prev is not None:
-                    d_idle = cur[0] - prev[0]
-                    d_total = (cur[1] - prev[1]) + (cur[2] - prev[2])
-                    if d_total > 0:
-                        cpu_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - d_idle / d_total))), 1)
-            mem = _MEMORYSTATUSEX()
-            mem.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
-            if k32.GlobalMemoryStatusEx(ctypes.byref(mem)):
-                total_gb = mem.ullTotalPhys / (1024 ** 3)
-                avail_gb = mem.ullAvailPhys / (1024 ** 3)
-                used_gb = max(0.0, total_gb - avail_gb)
-                ram = dict(
-                    totalGb=round(total_gb, 1),
-                    usedGb=round(used_gb, 1),
-                    availGb=round(avail_gb, 1),
-                    pct=int(mem.dwMemoryLoad),
-                )
-        except Exception:
-            pass
+    try:
+        first = Path('/proc/stat').read_text(encoding='utf-8').splitlines()[0].split()
+        if first and first[0] == 'cpu' and len(first) >= 5:
+            vals = [int(x) for x in first[1:9]]
+            idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+            total = sum(vals)
+            cur = (idle, total, 0)
+            with _CPU_LOCK:
+                prev = _PREV_CPU
+                _PREV_CPU = cur
+            if prev is not None:
+                d_idle = cur[0] - prev[0]
+                d_total = cur[1] - prev[1]
+                if d_total > 0:
+                    cpu_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - d_idle / d_total))), 1)
+    except Exception:
+        pass
+    try:
+        info: dict[str, int] = {}
+        for line in Path('/proc/meminfo').read_text(encoding='utf-8').splitlines():
+            if ':' in line:
+                k, v = line.split(':', 1)
+                parts = v.strip().split()
+                if parts and parts[0].isdigit():
+                    info[k.strip()] = int(parts[0]) * 1024
+        total_b = info.get('MemTotal', 0)
+        avail_b = info.get('MemAvailable', info.get('MemFree', 0))
+        if total_b > 0:
+            total_gb = total_b / (1024 ** 3)
+            avail_gb = avail_b / (1024 ** 3)
+            used_gb = max(0.0, total_gb - avail_gb)
+            ram = dict(
+                totalGb=round(total_gb, 1),
+                usedGb=round(used_gb, 1),
+                availGb=round(avail_gb, 1),
+                pct=int(round(100.0 * used_gb / total_gb)),
+            )
+    except Exception:
+        pass
+    return dict(cpuPct=cpu_pct, cpuCores=os.cpu_count() or 0, ram=ram)
+
+
+def probe_host_cpu_ram() -> dict:
+    """Instant CPU % and RAM telemetry on Windows (kernel32) and Linux (/proc)."""
+    global _PREV_CPU
+    if os.name != 'nt':
+        return _probe_linux_cpu_ram()
+    cpu_pct: float | None = None
+    ram = dict(totalGb=0.0, usedGb=0.0, availGb=0.0, pct=0)
+    try:
+        k32 = ctypes.windll.kernel32
+        idle, kernel, user = _FILETIME(), _FILETIME(), _FILETIME()
+        if k32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+            cur = (_ft_int(idle), _ft_int(kernel), _ft_int(user))
+            with _CPU_LOCK:
+                prev = _PREV_CPU
+                _PREV_CPU = cur
+            if prev is not None:
+                d_idle = cur[0] - prev[0]
+                d_total = (cur[1] - prev[1]) + (cur[2] - prev[2])
+                if d_total > 0:
+                    cpu_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - d_idle / d_total))), 1)
+        mem = _MEMORYSTATUSEX()
+        mem.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+        if k32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            total_gb = mem.ullTotalPhys / (1024 ** 3)
+            avail_gb = mem.ullAvailPhys / (1024 ** 3)
+            used_gb = max(0.0, total_gb - avail_gb)
+            ram = dict(
+                totalGb=round(total_gb, 1),
+                usedGb=round(used_gb, 1),
+                availGb=round(avail_gb, 1),
+                pct=int(mem.dwMemoryLoad),
+            )
+    except Exception:
+        pass
     return dict(cpuPct=cpu_pct, cpuCores=os.cpu_count() or 0, ram=ram)
 
 
@@ -94,8 +142,44 @@ def _num(raw: str, default=None):
         return default
 
 
+def _probe_rocm_gpus() -> list[dict]:
+    """Optional AMD ROCm GPU telemetry on Linux via rocm-smi --json."""
+    if os.name == 'nt':
+        return []
+    try:
+        proc = subprocess.run(
+            ['rocm-smi', '--showproductname', '--showmeminfo', 'vram', '--showuse', '--showtemp', '--showpower', '--json'],
+            capture_output=True, text=True, timeout=2.5,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        data = json.loads(proc.stdout)
+        gpus = []
+        for card_key, info in sorted(data.items()):
+            if not isinstance(info, dict) or not card_key.startswith('card'):
+                continue
+            idx = int(''.join(ch for ch in card_key if ch.isdigit()) or len(gpus))
+            used_b = _num(str(info.get('VRAM Total Used Memory (B)', 0)), 0) or 0
+            tot_b = _num(str(info.get('VRAM Total Memory (B)', 0)), 0) or 0
+            used_mib = int(used_b / (1024 * 1024))
+            tot_mib = int(tot_b / (1024 * 1024))
+            name = str(info.get('Card Series') or info.get('Card model') or 'AMD ROCm GPU')
+            temp = _num(str(info.get('Temperature (Sensor edge) (C)') or info.get('Temperature (Sensor junction) (C)') or ''))
+            pwr = _num(str(info.get('Average Graphics Package Power (W)') or info.get('Current Socket Graphics Package Power (W)') or ''))
+            util = int(_num(str(info.get('GPU use (%)', 0)), 0) or 0)
+            gpus.append(dict(
+                index=idx, name=name, usedMib=used_mib, totalMib=tot_mib,
+                vramPct=round(100.0 * used_mib / tot_mib, 1) if tot_mib else 0.0,
+                utilPct=util, memUtilPct=0, tempC=temp, powerW=pwr,
+                powerLimitW=None, clockMhz=None, fanPct=None,
+            ))
+        return gpus
+    except Exception:
+        return []
+
+
 def probe_gpus_full() -> list[dict]:
-    """Detailed per-GPU telemetry via a single nvidia-smi query."""
+    """Detailed per-GPU telemetry via nvidia-smi (Windows/Linux), with Linux rocm-smi fallback."""
     fields = (
         'index,name,memory.used,memory.total,utilization.gpu,utilization.memory,'
         'temperature.gpu,power.draw,power.limit,clocks.current.graphics,fan.speed'
@@ -109,7 +193,7 @@ def probe_gpus_full() -> list[dict]:
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
         if proc.returncode != 0:
-            return []
+            return _probe_rocm_gpus()
         gpus = []
         for line in proc.stdout.splitlines():
             p = [x.strip() for x in line.split(',')]
@@ -131,13 +215,13 @@ def probe_gpus_full() -> list[dict]:
                 clockMhz=_num(p[9]),
                 fanPct=_num(p[10]),
             ))
-        return gpus
+        return gpus if gpus else _probe_rocm_gpus()
     except (OSError, subprocess.SubprocessError):
-        return []
+        return _probe_rocm_gpus()
 
 
 def probe_disks(config: dict, profile: dict | None = None) -> list[dict]:
-    """Free/total disk capacity for distinct drives referenced by workspace and model roots."""
+    """Free/total disk capacity for distinct drives or Linux mountpoints."""
     candidates: list[str] = []
     if profile and profile.get('workspaceRoot'):
         candidates.append(str(profile['workspaceRoot']))
@@ -145,24 +229,38 @@ def probe_disks(config: dict, profile: dict | None = None) -> list[dict]:
         candidates.append(str(root))
     if config.get('H3OutputDir'):
         candidates.append(str(config['H3OutputDir']))
-    seen: set[str] = set()
+    if os.name != 'nt':
+        candidates.append('/')
+    seen: set = set()
     drives: list[dict] = []
     for raw in candidates:
         p = Path(raw)
-        anchor = p.anchor or (str(p.resolve().anchor) if p.exists() else '')
-        key = anchor.upper()
+        if os.name == 'nt':
+            anchor = p.anchor or (str(p.resolve().anchor) if p.exists() else '')
+            key = anchor.upper()
+            target = anchor
+            label = anchor.rstrip('\\/')
+        else:
+            target_path = p if p.exists() else (p.parent if p.parent.exists() else Path('/'))
+            try:
+                key = os.stat(target_path).st_dev
+            except OSError:
+                continue
+            target = str(target_path)
+            parts = target_path.parts
+            label = '/' if len(parts) <= 1 else ('/' + parts[1] if len(parts) == 2 else '/' + '/'.join(parts[1:3]))
         if not key or key in seen:
             continue
-        if not Path(anchor).exists():
+        if not Path(target).exists():
             continue
         seen.add(key)
         try:
-            u = shutil.disk_usage(anchor)
+            u = shutil.disk_usage(target)
             total_gb = u.total / (1024 ** 3)
             free_gb = u.free / (1024 ** 3)
             used_gb = max(0.0, total_gb - free_gb)
             drives.append(dict(
-                drive=anchor.rstrip('\\/'),
+                drive=label,
                 totalGb=round(total_gb, 1),
                 freeGb=round(free_gb, 1),
                 usedGb=round(used_gb, 1),
