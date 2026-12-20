@@ -459,6 +459,78 @@ class WebSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'disabled'):
             live_benchmark.start_run({}, {}, 'humaneval')
 
+    def test_active_router_forwards_to_currently_loaded_model_and_blocks_cross_origin(self):
+        seen = {}
+
+        class MockUpstream(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                raw = json.dumps({'data': [{'id': 'Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M'}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))).decode())
+                seen['model'] = body.get('model')
+                raw = json.dumps({'choices': [{'message': {'content': 'ok'}}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        with tempfile.TemporaryDirectory() as tmpdir, mock_server(MockUpstream) as upstream:
+            root = Path(tmpdir)
+            oc_path = root / 'opencode.json'
+            cfg_path = root / 'config.local.json'
+            cfg = dict(
+                StateRoot=str(root / 'state'),
+                WorkspaceRoot=str(root),
+                PythonExecutable=sys.executable,
+                HarnessEntry=__file__,
+                ModelBackend='llamacpp',
+                ModelBaseUrl=f'http://127.0.0.1:{upstream.server_port}/v1',
+                ModelId='Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M',
+                OpenCodeConfigPath=str(oc_path),
+            )
+            cfg_path.write_text(json.dumps(cfg), encoding='utf-8')
+            profile = core.get_profile(core.ensure_state(cfg))
+
+            with mock_server(web_ui.make_handler(str(cfg_path))) as server:
+                port = server.server_port
+                # Sync OpenCode with active router enabled
+                sync_res = oc.sync(cfg, profile, {
+                    'includeH3': False, 'reload': False, 'setDefault': True,
+                    'activeRouterUrl': f'http://127.0.0.1:{port}/active/v1',
+                })
+                self.assertEqual(sync_res['modelRef'], 'llama-local/muse-glimmer-1-5-30b-uncensored-q5-k-m')
+                self.assertEqual(sync_res['activeModelRef'], 'aibrainworx-active/current')
+                self.assertEqual(sync_res['defaultModel'], 'aibrainworx-active/current')
+                saved_oc = json.loads(oc_path.read_text(encoding='utf-8'))
+                self.assertIn('muse-glimmer-1-5-30b-uncensored-q5-k-m', saved_oc['providers']['llama-local']['models'])
+                self.assertIn('Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M', saved_oc['providers']['aibrainworx-active']['models']['current']['name'])
+
+                # Reject browser Origin header on active router
+                conn = HTTPConnection('127.0.0.1', port, timeout=3)
+                conn.request('GET', '/active/v1/models', headers={'Origin': 'http://evil.example'})
+                self.assertEqual(conn.getresponse().status, 403)
+                conn.close()
+
+                # Loopback OpenCode client request gets dynamically routed to Muse-Glimmer
+                conn = HTTPConnection('127.0.0.1', port, timeout=5)
+                payload = json.dumps({'model': 'aibrainworx-active', 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+                conn.request('POST', '/active/v1/chat/completions', body=payload, headers={'Content-Type': 'application/json'})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                resp.read()
+                conn.close()
+                self.assertEqual(seen.get('model'), 'Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M')
+
 
 if __name__ == '__main__':
     unittest.main()

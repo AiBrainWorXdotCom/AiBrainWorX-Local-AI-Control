@@ -16,6 +16,7 @@ Design goals:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,9 +94,9 @@ def _read_control_state(config: dict) -> dict:
         'armed': False,
         'requireApproval': True,
         'targetHost': '127.0.0.1',
-        'computerPort': 8000,
-        'browserPort': 8001,
-        'terminalPort': 8002,
+        'computerPort': 8010,
+        'browserPort': 8011,
+        'terminalPort': 8012,
         'includeUnrealMcp': True,
         'includeBlenderMcp': True,
         'importOpenCodeCreativeMcps': True,
@@ -123,6 +124,62 @@ def _write_control_state(config: dict, state: dict):
     tmp = p.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
     os.replace(str(tmp), str(p))
+
+
+def _tls_paths(config: dict) -> tuple[Path, Path, Path]:
+    tdir = _state_dir(config) / 'tls'
+    tdir.mkdir(parents=True, exist_ok=True)
+    return tdir / 'server.pem', tdir / 'server.key', tdir / 'auth.tokens'
+
+
+def _ensure_local_tls_and_token(config: dict, cstate: dict) -> tuple[str, str, str]:
+    """Ensure self-signed loopback TLS cert/key and sha256 bearer token file exist for NOCA HTTPS services."""
+    cert_p, key_p, tok_p = _tls_paths(config)
+    token = str(cstate.get('authToken') or '')
+    if token:
+        digest = hashlib.sha256(token.encode('utf-8')).hexdigest()
+        tok_p.write_text(f'sha256:{digest}\n', encoding='utf-8')
+    if cert_p.is_file() and key_p.is_file():
+        return str(cert_p), str(key_p), str(tok_p)
+
+    # Generate loopback self-signed X.509 cert using NOCA venv's cryptography (or system Python if available)
+    noca_root = find_noca_root(config)
+    exes = find_noca_executables(config, noca_root)
+    py_candidates = [exes.get('venvPython') or '', str(config.get('PythonExecutable') or ''), sys.executable]
+    gen_code = (
+        "import datetime, ipaddress, pathlib, sys; "
+        "from cryptography import x509; "
+        "from cryptography.hazmat.primitives import hashes, serialization; "
+        "from cryptography.hazmat.primitives.asymmetric import rsa; "
+        "from cryptography.x509.oid import NameOID; "
+        "cert_p, key_p = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); "
+        "key = rsa.generate_private_key(public_exponent=65537, key_size=2048); "
+        "sub = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, '127.0.0.1')]); "
+        "now = datetime.datetime.now(datetime.timezone.utc); "
+        "cert = (x509.CertificateBuilder().subject_name(sub).issuer_name(sub).public_key(key.public_key())"
+        ".serial_number(x509.random_serial_number())"
+        ".not_valid_before(now - datetime.timedelta(minutes=5))"
+        ".not_valid_after(now + datetime.timedelta(days=365))"
+        ".add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)"
+        ".add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address('127.0.0.1')), x509.DNSName('localhost')]), critical=False)"
+        ".sign(key, hashes.SHA256())); "
+        "key_p.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())); "
+        "cert_p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))"
+    )
+    for py in py_candidates:
+        if not py or not Path(py).is_file():
+            continue
+        try:
+            proc = subprocess.run(
+                [py, '-c', gen_code, str(cert_p), str(key_p)],
+                capture_output=True, text=True, timeout=20,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
+            if proc.returncode == 0 and cert_p.is_file() and key_p.is_file():
+                return str(cert_p), str(key_p), str(tok_p)
+        except Exception:
+            continue
+    return ('', '', str(tok_p))
 
 
 def _port_open(host: str, port: int, timeout: float = 0.25) -> bool:
@@ -266,12 +323,18 @@ def _discover_creative_mcps(config: dict, profile: dict, cstate: dict) -> dict:
                     if not safe_name or not safe_name[0].isalpha() or safe_name in servers:
                         continue
                     cmd = spec.get('command')
+                    raw_env = spec.get('environment') if isinstance(spec.get('environment'), dict) else {}
+                    clean_env = {
+                        str(ek): str(ev)
+                        for ek, ev in raw_env.items()
+                        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', str(ek))
+                    }
                     if isinstance(cmd, list) and cmd:
                         servers[safe_name] = {
                             'summary': f'Imported {"Unreal Engine" if is_ue else "Blender / 3D"} MCP server ({raw_name}) from local OpenCode config.',
                             'command': str(cmd[0]),
                             'args': [str(x) for x in cmd[1:]],
-                            'env': {},
+                            'env': clean_env,
                             'source': 'opencode-config',
                             'category': 'unreal' if is_ue else 'blender',
                         }
@@ -316,14 +379,15 @@ def sync_config(config: dict, profile: dict, overrides: dict | None = None) -> d
     selected = backends.normalize(profile['model'], config, validate_file=False)
     model_id = str(selected.get('modelId') or 'local-model')
     base_url = str(selected.get('baseUrl') or 'http://127.0.0.1:8083/v1').rstrip('/')
-    ctx_win = max(4096, int(selected.get('contextWindow') or 32768))
-    max_out = min(int(profile.get('maxOutputTokens') or 4096), max(1024, ctx_win // 4))
+    ctx_win = max(4096, int(selected.get('contextWindow') or 65536))
+    max_out = min(max(int(profile.get('maxOutputTokens') or 8192), 8192), max(1024, ctx_win // 4))
 
     sd = _state_dir(config)
     agent_state = sd / 'agent-state'
     agent_state.mkdir(parents=True, exist_ok=True)
     toml_path = sd / 'noca-agent.toml'
     mcp_yaml_path = sd / 'mcp-servers.yaml'
+    cert_file, _key_file, _tok_file = _ensure_local_tls_and_token(config, cstate)
 
     lines = [
         '# Auto-generated by AiBrainWorX Model Launcher (model-agnostic NOCA config)',
@@ -351,7 +415,7 @@ def sync_config(config: dict, profile: dict, overrides: dict | None = None) -> d
                 'schema_compatibility = "tagged_unions"',
             ])
 
-    lines.extend([
+    svc_lines = [
         '',
         '[services]',
         f'base_host = {_toml_quote(cstate["targetHost"])}',
@@ -359,6 +423,17 @@ def sync_config(config: dict, profile: dict, overrides: dict | None = None) -> d
         f'browser_port = {int(cstate["browserPort"])}',
         f'terminal_use_port = {int(cstate["terminalPort"])}',
         'auth_header = "Authorization"',
+    ]
+    if cert_file:
+        svc_lines.append(f'ca_file = {_toml_quote(cert_file)}')
+    lines.extend(svc_lines)
+
+    lines.extend([
+        '',
+        '[mcp]',
+        'max_results = 6',
+        'description_limit = 600',
+        'timeout_seconds = 90',
         '',
         '[parser]',
         'enabled = false',
@@ -367,12 +442,14 @@ def sync_config(config: dict, profile: dict, overrides: dict | None = None) -> d
         'max_steps = 120',
         'max_substeps = 120',
         'concurrency = 2',
-        'request_timeout_seconds = 90',
+        'request_timeout_seconds = 600',
+        'context_compaction_fraction = 0.75',
         '',
     ])
     toml_path.write_text('\n'.join(lines), encoding='utf-8')
 
     creative_mcps = _discover_creative_mcps(config, profile, cstate)
+    mcp_env_map: dict[str, str] = {}
     y_lines = ['# Auto-generated by AiBrainWorX Model Launcher (Unreal Engine & Blender MCP Registry)', 'servers:']
     if not creative_mcps:
         y_lines = ['# No Unreal Engine or Blender MCP servers configured yet', 'servers: {}']
@@ -388,7 +465,15 @@ def sync_config(config: dict, profile: dict, overrides: dict | None = None) -> d
                     y_lines.append('    args:')
                     for a in spec['args']:
                         y_lines.append(f'      - {_yaml_quote(a)}')
+                if spec.get('env'):
+                    y_lines.append('    env_vars:')
+                    prefix = re.sub(r'[^A-Za-z0-9]+', '_', sname).upper()
+                    for ek, ev in spec['env'].items():
+                        agent_var = f'AWX_MCP_{prefix}_{ek}'
+                        mcp_env_map[agent_var] = str(ev)
+                        y_lines.append(f'      {ek}: {agent_var}')
     mcp_yaml_path.write_text('\n'.join(y_lines) + '\n', encoding='utf-8')
+    (sd / 'mcp-env.json').write_text(json.dumps(mcp_env_map, indent=2) + '\n', encoding='utf-8')
 
     return {
         'synced': True,
@@ -435,17 +520,25 @@ def start_controllers(config: dict, services: list[str] | None = None) -> dict:
     for svc in wanted:
         if svc != 'computer':
             continue
-        port = int(cstate.get('computerPort') or 8000)
+        port = int(cstate.get('computerPort') or 8010)
         if _port_open('127.0.0.1', port):
             started.append({'service': 'computer', 'port': port, 'status': 'already-running'})
+            continue
+
+        cert_file, key_file, tok_file = _ensure_local_tls_and_token(config, cstate)
+        if not cert_file or not key_file:
+            errors.append('Could not generate local TLS certificate for computer_controller (install NOCA Python runtime first).')
             continue
 
         cmd = None
         cwd = None
         env = dict(os.environ)
-        env['COMPUTER_CONTROLLER_HOST'] = '127.0.0.1'
-        env['COMPUTER_CONTROLLER_PORT'] = str(port)
-        env['COMPUTER_CONTROLLER_BEARER_TOKEN'] = cstate['authToken']
+        env['COMPUTER_INTERACTION_HOST'] = '127.0.0.1'
+        env['COMPUTER_INTERACTION_PORT'] = str(port)
+        env['COMPUTER_INTERACTION_HIDE_CONSOLE'] = '0'
+        env['NOCA_SERVICE_TLS_CERT_FILE'] = cert_file
+        env['NOCA_SERVICE_TLS_KEY_FILE'] = key_file
+        env['NOCA_SERVICE_AUTH_TOKEN_FILE'] = tok_file
 
         if exes['computerControllerExe'] and Path(exes['computerControllerExe']).is_file():
             cmd = [exes['computerControllerExe']]
@@ -602,6 +695,15 @@ def run_task(
 
     env = dict(os.environ)
     env['NOCA_AGENT_SERVICES__AUTH_TOKEN'] = cstate['authToken']
+    env_file = _state_dir(config) / 'mcp-env.json'
+    if env_file.is_file():
+        try:
+            extra_env = json.loads(env_file.read_text(encoding='utf-8'))
+            if isinstance(extra_env, dict):
+                for ek, ev in extra_env.items():
+                    env[str(ek)] = str(ev)
+        except Exception:
+            pass
 
     record = {
         'id': task_id,
@@ -636,7 +738,7 @@ def run_task(
             )
             with _LOCK:
                 _TASK_PROCS[task_id] = proc
-            out, err = proc.communicate(timeout=600)
+            out, err = proc.communicate(timeout=2400)
             parsed = None
             for line in reversed((out or '').splitlines()):
                 line = line.strip()
@@ -751,8 +853,11 @@ def install_local_runtime(config: dict) -> dict:
         timeout=180,
         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
+    ctrl_pkgs = ['fastapi~=0.125.0', 'starlette>=0.49.1', 'uvicorn~=0.38.0', 'pyautogui~=0.9.54', 'rfc8785==0.1.4', 'google-re2==1.1.20251105']
+    if os.name == 'nt':
+        ctrl_pkgs.extend(['comtypes~=1.4.16', 'pywin32==310'])
     inst = subprocess.run(
-        [str(vpy), '-m', 'pip', 'install', '-e', agent_dir],
+        [str(vpy), '-m', 'pip', 'install', '-e', agent_dir, *ctrl_pkgs],
         capture_output=True,
         text=True,
         timeout=600,

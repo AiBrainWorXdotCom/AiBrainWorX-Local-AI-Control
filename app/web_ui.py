@@ -302,7 +302,50 @@ def _quick_local_models(config: dict) -> dict:
     }
 
 
-def _quick_load_model(cfg_path: str, body: dict) -> dict:
+def _auto_sync_opencode(config: dict, profile: dict, web_port: int | None = None) -> dict | None:
+    """Keep OpenCode's active model router + direct model list in sync whenever the launcher changes/starts a model."""
+    try:
+        oc_info = opencode_integration.inspect(config)
+        if not (oc_info.get('installed') or oc_info.get('configExists')):
+            return None
+        opts: dict = {
+            'includeH3': False,
+            'includeNoca': bool(profile.get('useNoca')),
+            'includeRenderCommand': False,
+            'setDefault': True,
+            'reload': True,
+            'updateExisting': True,
+        }
+        if web_port:
+            opts['activeRouterUrl'] = f'http://127.0.0.1:{int(web_port)}/active/v1'
+        return opencode_integration.sync(config, profile, opts)
+    except Exception:
+        return None
+
+
+def _resolve_live_upstream_model_id(config: dict, selected: dict) -> str:
+    """Resolve exact live model ID reported by Basalt/llama.cpp /v1/models when spaces vs hyphens differ."""
+    fallback = str(selected.get('modelId') or '').strip()
+    if selected.get('backend') not in ('basalt', 'llamacpp'):
+        return fallback
+    try:
+        data = backends.get_json(selected, '/v1/models', timeout=2)
+        entries = data.get('data') if isinstance(data, dict) else []
+        if isinstance(entries, list) and entries:
+            for item in entries:
+                if isinstance(item, dict) and item.get('id'):
+                    cand = {'modelId': str(item['id']), 'modelPath': ''}
+                    if backends._same_model_entry(cand, selected):
+                        return str(item['id'])
+            first = entries[0]
+            if isinstance(first, dict) and first.get('id'):
+                return str(first['id'])
+    except Exception:
+        pass
+    return fallback
+
+
+def _quick_load_model(cfg_path: str, body: dict, web_port: int | None = None) -> dict:
     """Save a quick-picked local model into the active profile and optionally start it immediately."""
     config = core.load_config(cfg_path)
     bk = str(body.get('backend') or '').strip().lower()
@@ -340,24 +383,33 @@ def _quick_load_model(cfg_path: str, body: dict) -> dict:
             pm.setdefault('splitMode', 'layer')
             pm.setdefault('mainGpu', 0)
     saved = core.save_profile(config, {'profile': active, 'revision': st.get('revision', 0), 'saveAsNew': False})
+    saved_active = saved.get('active') or active
     try:
         if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
-            noca_integration.sync_config(config, saved.get('active') or active)
+            noca_integration.sync_config(config, saved_active)
     except Exception:
         pass
+    oc_sync = _auto_sync_opencode(config, saved_active, web_port=web_port)
     auto_start = bool(body.get('autoStart', True))
     if not auto_start or bk not in ('basalt', 'llamacpp', 'strata'):
-        return {'saved': True, 'started': False, 'profile': saved.get('active')}
+        return {'saved': True, 'started': False, 'profile': saved_active, 'opencodeSync': oc_sync}
     if bk in ('basalt', 'llamacpp') and not (exe and Path(exe).is_file()):
         return {
             'saved': True,
             'started': False,
             'needsExecutable': True,
             'backend': bk,
+            'opencodeSync': oc_sync,
             'message': f'Select your {"basalt-server" if bk == "basalt" else "llama-server"} executable once to start this model.',
         }
     ctrl = _run_model_control(cfg_path, 'Start', timeout=60)
-    return {'saved': True, 'started': True, 'control': ctrl, 'message': ctrl.get('message') or 'Model starting...'}
+    return {
+        'saved': True,
+        'started': True,
+        'control': ctrl,
+        'opencodeSync': oc_sync,
+        'message': ctrl.get('message') or 'Model starting...',
+    }
 
 
 def _ensure_model_root(cfg_path: str, folder: str):
@@ -684,9 +736,109 @@ def make_handler(config_path: str):
         def _load_cfg(self) -> dict:
             return core.load_config(cfg_path)
 
+        def _handle_active_router(self, post: bool, path: str, query: str) -> None:
+            """Loopback-only OpenAI-compatible router that forwards directly to whichever local model is active."""
+            port = self.server.server_address[1]
+            allowed_hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
+            host = self.headers.get('Host', '').lower()
+            origin = self.headers.get('Origin')
+            if host not in allowed_hosts or origin is not None:
+                self.close_connection = True
+                self._send_json({'error': {'message': 'Active model router accepts loopback non-browser requests only.'}}, HTTPStatus.FORBIDDEN)
+                return
+
+            config = self._load_cfg()
+            active = core.get_profile(core.ensure_state(config))
+            selected = backends.normalize(active['model'], config, validate_file=False)
+            route = path[len('/active'):]
+            if not post and route == '/v1/models':
+                self._send_json({
+                    'object': 'list',
+                    'data': [{
+                        'id': 'aibrainworx-active',
+                        'object': 'model',
+                        'owned_by': 'aibrainworx-launcher',
+                        'active_model': selected['modelId'],
+                        'backend': selected['backend'],
+                    }],
+                })
+                return
+            if not post or route not in ('/v1/chat/completions', '/v1/responses'):
+                self._send_json({'error': {'message': 'Unsupported active router endpoint.'}}, HTTPStatus.NOT_FOUND)
+                return
+
+            length = int(self.headers.get('Content-Length') or '0')
+            if length <= 0 or length > 8 * 1024 * 1024:
+                self._send_json({'error': {'message': 'Request body must be a bounded JSON payload.'}}, HTTPStatus.BAD_REQUEST)
+                return
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode('utf-8'))
+            except Exception:
+                self._send_json({'error': {'message': 'Invalid JSON payload.'}}, HTTPStatus.BAD_REQUEST)
+                return
+            if not isinstance(payload, dict):
+                self._send_json({'error': {'message': 'JSON object required.'}}, HTTPStatus.BAD_REQUEST)
+                return
+
+            req_model = str(payload.get('model') or '').strip()
+            if not req_model or req_model in ('aibrainworx-active', 'current'):
+                payload['model'] = _resolve_live_upstream_model_id(config, selected)
+
+            target_url = urllib.parse.urlsplit(selected['baseUrl'])
+            if target_url.port == port:
+                self._send_json({'error': {'message': 'Active model cannot target the Web UI port.'}}, HTTPStatus.BAD_GATEWAY)
+                return
+
+            fwd_body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            hop = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'content-length', 'host', 'origin', 'accept-encoding', 'authorization', 'cookie'}
+            fwd_headers = {k: v for k, v in self.headers.items() if k.lower() not in hop}
+            fwd_headers.update(backends.headers(selected))
+            fwd_headers['Content-Type'] = 'application/json'
+            fwd_headers['Content-Length'] = str(len(fwd_body))
+            fwd_headers['Accept-Encoding'] = 'identity'
+            upstream_target = route + ('?' + query if query else '')
+
+            conn = HTTPConnection('127.0.0.1', target_url.port, timeout=600)
+            try:
+                conn.request('POST', upstream_target, body=fwd_body, headers=fwd_headers)
+                resp = conn.getresponse()
+                self.send_response(resp.status)
+                for k, v in resp.getheaders():
+                    if k.lower() not in {'connection', 'keep-alive', 'transfer-encoding', 'content-length'}:
+                        self.send_header(k, v)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                self.close_connection = True
+                while True:
+                    chunk = resp.read(4096)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except OSError:
+                self._send_json({
+                    'error': {
+                        'message': (
+                            f"Active launcher model '{selected['modelId']}' ({selected['backend']}) is not responding on "
+                            f"127.0.0.1:{target_url.port}. Click Start Model in the top-left panel first."
+                        ),
+                        'type': 'server_unavailable',
+                    }
+                }, HTTPStatus.SERVICE_UNAVAILABLE)
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
         def do_GET(self):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
+            if path.startswith('/active/v1/'):
+                self._handle_active_router(False, path, parsed.query)
+                return
             protected = (
                 path.startswith('/api/')
                 and path != '/api/health'
@@ -920,14 +1072,24 @@ def make_handler(config_path: str):
         def do_POST(self):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
+            if path.startswith('/active/v1/'):
+                self._handle_active_router(True, path, parsed.query)
+                return
             if not self._authorize(api=True, write=True):
                 return
             try:
                 body = self._read_json()
                 config = self._load_cfg()
+                web_port = self.server.server_address[1]
 
                 if path == '/api/model/start':
-                    self._send_json(_run_model_control(cfg_path, 'Start', timeout=60))
+                    ctrl = _run_model_control(cfg_path, 'Start', timeout=60)
+                    try:
+                        active = core.get_profile(core.ensure_state(config))
+                        ctrl['opencodeSync'] = _auto_sync_opencode(config, active, web_port=web_port)
+                    except Exception:
+                        pass
+                    self._send_json(ctrl)
                     return
 
                 if path == '/api/model/stop':
@@ -935,7 +1097,7 @@ def make_handler(config_path: str):
                     return
 
                 if path == '/api/model/quick-load':
-                    self._send_json(_quick_load_model(cfg_path, body))
+                    self._send_json(_quick_load_model(cfg_path, body, web_port=web_port))
                     return
 
                 if path == '/api/install/hf-inspect':
@@ -986,21 +1148,25 @@ def make_handler(config_path: str):
                 if path == '/api/profile/switch':
                     st = core.ensure_state(config)
                     res = core.select_profile(config, {'id': body.get('id', ''), 'revision': st.get('revision', 0)})
+                    active_p = res.get('active') or core.get_profile(core.ensure_state(config))
                     try:
                         if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
-                            noca_integration.sync_config(config, res.get('active') or core.get_profile(core.ensure_state(config)))
+                            noca_integration.sync_config(config, active_p)
                     except Exception:
                         pass
+                    res['opencodeSync'] = _auto_sync_opencode(config, active_p, web_port=web_port)
                     self._send_json(res)
                     return
 
                 if path == '/api/profile/save':
                     res = core.save_profile(config, body)
+                    active_p = res.get('active') or core.get_profile(core.ensure_state(config))
                     try:
                         if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
-                            noca_integration.sync_config(config, res.get('active') or core.get_profile(core.ensure_state(config)))
+                            noca_integration.sync_config(config, active_p)
                     except Exception:
                         pass
+                    res['opencodeSync'] = _auto_sync_opencode(config, active_p, web_port=web_port)
                     self._send_json(res)
                     return
 
@@ -1025,10 +1191,14 @@ def make_handler(config_path: str):
 
                 if path == '/api/opencode/sync':
                     active = core.get_profile(core.ensure_state(config))
-                    self._send_json(opencode_integration.sync(config, active, {
+                    sync_opts = {
                         key: body[key] for key in ('includeH3', 'includeNoca', 'includeRenderCommand', 'reload', 'setDefault', 'useGateway')
                         if key in body
-                    }))
+                    }
+                    sync_opts.setdefault('setDefault', True)
+                    sync_opts.setdefault('updateExisting', True)
+                    sync_opts['activeRouterUrl'] = f'http://127.0.0.1:{web_port}/active/v1'
+                    self._send_json(opencode_integration.sync(config, active, sync_opts))
                     return
 
                 if path == '/api/noca/sync':

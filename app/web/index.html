@@ -744,7 +744,7 @@ function buildWindowShell(pid) {
   el.innerHTML = `
     <div class="win-head" draggable="true" title="Drag header to rearrange or dock in another zone">
       <span class="led cyan" id="wled-${pid}"></span>
-      <span class="win-title">${esc(meta.title)}</span>
+      <span class="win-title" id="wtitle-${pid}">${esc(meta.title)}</span>
       <span class="win-sub" id="wsub-${pid}"></span>
       <div class="win-actions">
         <button class="wact" data-act="dock" title="Move to next dock zone">&#8644;</button>
@@ -1208,8 +1208,9 @@ function renderOpenCodePanel(savedFrame=null) {
   body.innerHTML = `
     <div class="oc-toolbar">
       <span class="mono muted" id="ocUrlLabel">${esc(S.ocUrl || 'Connecting...')}</span>
+      <span class="badge green" id="ocActiveRouteBadge" style="display:none;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Pick 'Active: ...' once (or start a new chat +) and OpenCode automatically follows whichever model you load in the top-left panel."></span>
       <div class="row" style="margin-left:auto;">
-        <button class="hud-btn" id="btnOcSync">Sync MCP</button>
+        <button class="hud-btn" id="btnOcSync" title="Sync active model & MCP servers into OpenCode">Sync Chat</button>
         <button class="hud-btn" id="btnOcReload">Reload</button>
         <a class="hud-btn" id="btnOcPopout" href="${esc(S.ocUrl || '#')}" target="_blank" rel="noopener">Popout &#8599;</a>
       </div>
@@ -1339,6 +1340,12 @@ function renderRuntimePanel() {
 
   if ($('wled-runtime')) $('wled-runtime').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'error' || phase === 'conflict' ? 'red' : 'cyan')));
   if ($('wsub-runtime')) $('wsub-runtime').textContent = `${active.model.backend.toUpperCase()} · ${phase.toUpperCase()}`;
+  if ($('ocActiveRouteBadge')) {
+    const ab = $('ocActiveRouteBadge');
+    ab.style.display = 'inline-block';
+    ab.className = 'badge ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : ''));
+    ab.textContent = `ACTIVE → ${active.model.modelId}`;
+  }
 
   const qm = S.quickModels || { models: [], modelRoots: [], needsFolder: false };
   const qList = qm.models || [];
@@ -1384,8 +1391,16 @@ function renderRuntimePanel() {
     `;
   }
 
-  // Easy 1-click First-Model / Quick Model Picker (always visible when stopped or placeholder)
+  // Easy 1-click First-Model / Quick Model Picker (single unified Start button when stopped!)
   let quickHtml = '';
+  const hasQuickPicker = phase !== 'running' && phase !== 'starting' && phase !== 'stopping' && qList.length > 0;
+  let activeQuickIdx = -1;
+  if (qList.length) {
+    const aPath = String(active.model.modelPath || active.model.configPath || '').toLowerCase();
+    const aId = String(active.model.modelId || '').toLowerCase();
+    activeQuickIdx = qList.findIndex(it => (aPath && String(it.modelPath || it.configPath || '').toLowerCase() === aPath) || (aId && String(it.modelId || '').toLowerCase() === aId && it.backend === active.model.backend));
+    if (!S.quickUserPicked && activeQuickIdx >= 0) S.quickSelIdx = activeQuickIdx;
+  }
   if (phase !== 'running' && phase !== 'starting' && phase !== 'stopping') {
     if (!qList.length) {
       quickHtml = `
@@ -1404,17 +1419,18 @@ function renderRuntimePanel() {
     } else {
       const selIdx = Math.min(S.quickSelIdx || 0, qList.length - 1);
       const chosen = qList[selIdx];
+      const sameAsActive = selIdx === activeQuickIdx;
       quickHtml = `
         <div class="qpick-box">
           <div class="row between" style="margin-bottom:4px;">
-            <span class="mono" style="font-size:10.5px;color:var(--cyan);font-weight:700;">QUICK LOAD LOCAL MODEL (${qList.length} FOUND)</span>
+            <span class="mono" style="font-size:10.5px;color:var(--cyan);font-weight:700;">LOCAL MODELS (${qList.length} FOUND)</span>
             <button class="hud-btn" id="btnDeckAddFolder" style="padding:2px 6px;font-size:10px;">+ Folder</button>
           </div>
           <div class="row" style="gap:5px;flex-wrap:nowrap;">
             <select id="deckQuickModelSel" style="flex:1;min-width:0;padding:5px 7px;font-size:11.5px;">
               ${qList.map((it, idx) => `<option value="${idx}" ${idx === selIdx ? 'selected' : ''}>[${it.backend.toUpperCase()}] ${esc(it.modelId)}${it.sizeGb ? ` (${it.sizeGb} GB)` : ''}</option>`).join('')}
             </select>
-            <button class="hud-btn primary" id="btnDeckQuickLoad" style="padding:5px 9px;">Load &amp; Start</button>
+            <button class="hud-btn primary" id="btnDeckQuickLoad" style="padding:5px 10px;white-space:nowrap;">${sameAsActive ? '&#9654; Start Model' : '&#9654; Load &amp; Start'}</button>
           </div>
           ${chosen && !chosen.hasExecutable ? `
             <div class="row between" style="margin-top:5px;gap:5px;">
@@ -1439,18 +1455,20 @@ function renderRuntimePanel() {
     </div>
   ` : '';
 
+  const showTopStartBtn = !hasQuickPicker && phase === 'stopped' && managed && m.canStart;
+  const showTopStopBtn = (phase === 'running' || phase === 'starting' || phase === 'conflict') && managed && m.canStop;
   const mcpCount = (oc.mcpServers || []).length;
   body.innerHTML = `
     <div class="sub-card">
-      <div class="row between" style="margin-bottom:4px;">
-        <span class="mono" style="font-size:13px;font-weight:700;word-break:break-word;">${esc(active.model.modelId)}</span>
-        <span class="badge ${badgeCls}">${esc(phase)}</span>
+      <div class="row between" style="margin-bottom:6px;flex-wrap:nowrap;gap:6px;">
+        <span class="mono" title="${esc(active.model.modelId)}" style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;">${esc(active.model.modelId)}</span>
+        <span class="badge ${badgeCls}" style="flex-shrink:0;">${esc(phase)}</span>
       </div>
-      <div class="row" style="margin-bottom:6px;">
-        <button class="hud-btn primary" id="btnDeckStart" ${!(managed && m.canStart) || phase === 'starting' ? 'disabled' : ''}>${phase === 'running' ? 'Running' : (phase === 'starting' ? 'Loading...' : 'Start Model')}</button>
-        <button class="hud-btn danger" id="btnDeckStop" ${!(managed && m.canStop) || phase === 'stopping' ? 'disabled' : ''}>Stop Model</button>
+      <div class="row" style="margin-bottom:6px;gap:5px;">
+        ${showTopStartBtn ? `<button class="hud-btn primary" id="btnDeckStart">&#9654; Start Model</button>` : ''}
+        ${showTopStopBtn ? `<button class="hud-btn danger" id="btnDeckStop" ${phase === 'stopping' ? 'disabled' : ''}>&#9632; Stop Model</button>` : ''}
         <button class="hud-btn ${isPlaceholder ? 'active' : ''}" data-dock-panel="models_cfg" data-dock-zone="main">Config</button>
-        <select id="deckProfileSel" style="flex:1;min-width:110px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <select id="deckProfileSel" style="flex:1;min-width:105px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       </div>
       ${progressHtml}
       ${installBannerHtml}
@@ -1460,7 +1478,7 @@ function renderRuntimePanel() {
         <span class="mono muted" style="font-size:11px;">OPENCODE · <strong style="color:var(--emerald);">${mcpCount} MCP${mcpCount===1?'':'s'}${oc.hasH3Mcp ? ' + H3' : ''}${oc.hasNocaMcp ? ' + NOCA' : ''}</strong></span>
         <div class="row" style="gap:4px;">
           <button class="hud-btn" id="btnDeckOpenNoca" title="Open NOCA Computer Agent (Unreal Engine & Blender Desktop Control)" style="padding:4px 7px;">NOCA</button>
-          <button class="hud-btn" id="btnOcSyncDeck" style="padding:4px 8px;">Sync MCP</button>
+          <button class="hud-btn" id="btnOcSyncDeck" title="Sync active model & MCP servers to OpenCode" style="padding:4px 8px;">Sync Chat</button>
         </div>
       </div>
     </div>
@@ -1486,6 +1504,7 @@ function renderRuntimePanel() {
   });
   if ($('deckQuickModelSel')) $('deckQuickModelSel').addEventListener('change', (e) => {
     S.quickSelIdx = Number(e.target.value) || 0;
+    S.quickUserPicked = true;
     renderRuntimePanel();
   });
   if ($('btnDeckPickExe')) $('btnDeckPickExe').addEventListener('click', async () => {
@@ -1518,7 +1537,9 @@ function renderRuntimePanel() {
         S.modelError = r.message || 'Select the server executable first.';
         toast(S.modelError, 'err');
       } else {
-        toast(r.message || `Loading ${chosen.modelId}...`);
+        S.quickUserPicked = false;
+        toast(r.message || `Loading ${chosen.modelId} & synced to OpenCode chat...`);
+        if (r.opencodeSync && r.opencodeSync.synced && $('ocFrame')) setTimeout(() => connectOpenCode(true), 1200);
       }
       await refreshQuickModels();
       refreshOverview(true);
@@ -1535,11 +1556,12 @@ function renderRuntimePanel() {
     try { await api('/api/profile/switch', 'POST', { id: e.target.value }); toast('Profile switched.'); refreshOverview(true); }
     catch (err) { toast(err.message, 'err'); }
   });
-  $('btnDeckStart').addEventListener('click', async () => {
+  if ($('btnDeckStart')) $('btnDeckStart').addEventListener('click', async () => {
     try {
       beginModelTransition('starting', active.model.modelId);
       const r = await api('/api/model/start', 'POST', {});
-      toast(r.message || 'Model loading into VRAM...');
+      toast(r.message || 'Model loading into VRAM & synced to chat...');
+      if (r.opencodeSync && r.opencodeSync.synced && $('ocFrame')) setTimeout(() => connectOpenCode(true), 1200);
       refreshOverview(true);
     } catch (err) {
       S.modelLoad = null;
@@ -1548,7 +1570,7 @@ function renderRuntimePanel() {
       refreshOverview(true);
     }
   });
-  $('btnDeckStop').addEventListener('click', async () => {
+  if ($('btnDeckStop')) $('btnDeckStop').addEventListener('click', async () => {
     try {
       beginModelTransition('stopping', active.model.modelId);
       const r = await api('/api/model/stop', 'POST', {});
@@ -1565,8 +1587,9 @@ function renderRuntimePanel() {
 
 async function syncAgents() {
   try {
-    const r = await api('/api/opencode/sync', 'POST', { includeH3: true, reload: true });
-    toast(`Synced ${r.modelRef || 'profile'} to OpenCode (${(r.preservedMcpServers || []).length} MCPs preserved).`);
+    const r = await api('/api/opencode/sync', 'POST', { includeH3: true, setDefault: true, reload: true });
+    toast(`Synced ${r.activeModelRef || r.modelRef || 'profile'} as default in OpenCode (${(r.preservedMcpServers || []).length} MCPs preserved).`);
+    if ($('ocFrame')) setTimeout(() => connectOpenCode(true), 600);
     refreshOverview(true);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -1619,6 +1642,9 @@ function renderBasaltEnginePanel() {
   const eng = (S.telemetry && S.telemetry.engine) || (S.overview && S.overview.telemetry && S.overview.telemetry.engine) || {};
   const sum = eng.summary || {};
   const online = !!eng.online;
+  const engBk = (eng.backend || (S.overview && S.overview.state && S.overview.state.active && S.overview.state.active.model && S.overview.state.active.model.backend) || 'basalt').toLowerCase();
+  const engTitles = { basalt: 'Basalt 1M Engine Monitor', llamacpp: 'llama.cpp Engine Monitor', strata: 'Strata Engine Monitor', ollama: 'Ollama Engine Monitor', lmstudio: 'LM Studio Monitor', compatible: 'Local Engine Monitor' };
+  if ($('wtitle-basalt_engine')) $('wtitle-basalt_engine').textContent = engTitles[engBk] || 'Local Engine Monitor';
   if ($('wled-basalt_engine')) $('wled-basalt_engine').className = 'led ' + (online ? (sum.busy ? 'amber' : 'green') : '');
   if ($('wsub-basalt_engine')) $('wsub-basalt_engine').textContent = online ? `PORT ${eng.port} · ${sum.busy ? 'ACTIVE' : 'ONLINE'}` : `PORT ${eng.port || 8083} · OFFLINE`;
 
@@ -1835,7 +1861,7 @@ function _buildNocaContentHtml(d, isModal=false) {
       <div class="row between" style="gap:6px;margin-bottom:6px;">
         <div class="row" style="gap:6px;">
           <span class="badge ${armed ? 'amber' : 'green'}">${armed ? 'ARMED · LIVE DESKTOP' : 'DISARMED · SAFE'}</span>
-          <span class="badge ${compUp ? 'green' : ''}">NATIVE :${(ctrl.computer && ctrl.computer.port) || 8000} ${compUp ? 'ONLINE' : 'OFF'}</span>
+          <span class="badge ${compUp ? 'green' : ''}">NATIVE :${(ctrl.computer && ctrl.computer.port) || 8010} ${compUp ? 'ONLINE' : 'OFF'}</span>
         </div>
         <div class="row" style="gap:5px;">
           <button class="hud-btn ${armed ? '' : 'primary'}" data-noca-arm="${armed ? '0' : '1'}" style="padding:4px 9px;">${armed ? 'Disarm' : 'Arm Desktop Control'}</button>

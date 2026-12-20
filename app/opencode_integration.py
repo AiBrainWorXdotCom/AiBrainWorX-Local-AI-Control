@@ -181,14 +181,23 @@ def _provider_entry(profile: dict, model: dict, config: dict, use_gateway: bool)
             'lmstudio': 'Local LM Studio',
             'compatible': 'Local Compatible API',
         }[backend]
-    model_key = _slug(profile.get('name', '') or model['modelId'], _slug(model['modelId'], 'local-model'))
+    backend_labels = {
+        'basalt': 'Basalt',
+        'llamacpp': 'llama.cpp',
+        'strata': 'Strata',
+        'ollama': 'Ollama',
+        'lmstudio': 'LM Studio',
+        'compatible': 'Compatible',
+    }
+    backend_label = backend_labels.get(backend, backend)
+    model_key = _slug(model['modelId'], _slug(profile.get('name', ''), 'local-model'))
     context = int(model['contextWindow'])
     output_cap = min(int(profile.get('maxOutputTokens', 4096)), max(2048, context // 4))
     input_cap = max(1024, context - output_cap)
     modalities = ['text', 'image'] if model.get('vision') else ['text']
     model_spec = {
         'modelID': model['modelId'],
-        'name': f"{profile.get('name', model['modelId'])} ({backend})",
+        'name': f"{model['modelId']} ({backend_label})",
         'capabilities': {
             'tools': True,
             'input': modalities,
@@ -259,14 +268,40 @@ def _sync(config: dict, profile: dict, options: dict) -> dict:
         settings.setdefault('baseURL', new_url)
         saved_model = models.get(model_key, {})
         proposed_model = provider_spec['models'][model_key]
-        if not isinstance(saved_model, dict) or saved_model.get('modelID', proposed_model['modelID']) != proposed_model['modelID']:
+        if not isinstance(saved_model, dict):
+            raise ValueError(f'OpenCode model entry {provider_id}/{model_key} must be a JSON object.')
+        if (saved_model.get('modelID', proposed_model['modelID']) != proposed_model['modelID']
+                and not options.get('updateExisting')):
             raise ValueError(f'OpenCode model name {provider_id}/{model_key} already belongs to another model.')
         models[model_key] = {**saved_model, **proposed_model}
     else:
         providers[provider_id] = provider_spec
 
+    active_router_url = str(options.get('activeRouterUrl') or '').strip()
+    active_model_ref = ''
+    if active_router_url:
+        proposed = provider_spec['models'][model_key]
+        active_provider = providers.get('aibrainworx-active')
+        if not isinstance(active_provider, dict):
+            active_provider = {}
+        active_provider['name'] = 'AiBrainWorX Active Model'
+        active_provider['package'] = '@opencode/ai/providers/openai-compatible'
+        active_settings = active_provider.get('settings') if isinstance(active_provider.get('settings'), dict) else {}
+        active_settings['baseURL'] = active_router_url.rstrip('/')
+        active_provider['settings'] = active_settings
+        active_models = active_provider.get('models') if isinstance(active_provider.get('models'), dict) else {}
+        active_models['current'] = {
+            'modelID': 'aibrainworx-active',
+            'name': f"Active: {proposed['name']}",
+            'capabilities': deepcopy(proposed['capabilities']),
+            'limit': deepcopy(proposed['limit']),
+        }
+        active_provider['models'] = active_models
+        providers['aibrainworx-active'] = active_provider
+        active_model_ref = 'aibrainworx-active/current'
+
     if options.get('setDefault'):
-        updated['model'] = f'{provider_id}/{model_key}'
+        updated['model'] = active_model_ref or f'{provider_id}/{model_key}'
 
     h3_registered = False
     if options.get('includeH3', True):
@@ -315,6 +350,12 @@ def _sync(config: dict, profile: dict, options: dict) -> dict:
         backup = path.with_name(f'{path.name}.bak-awx-{stamp}')
         backup.write_bytes(path.read_bytes())
         backup_name = backup.name
+        try:
+            old_backups = sorted(path.parent.glob(f'{path.name}.bak-awx-*'), key=lambda p: p.name)
+            for stale in old_backups[:-5]:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     _write_atomic(path, updated)
 
@@ -343,6 +384,8 @@ def _sync(config: dict, profile: dict, options: dict) -> dict:
         providerId=provider_id,
         modelKey=model_key,
         modelRef=f'{provider_id}/{model_key}',
+        activeModelRef=active_model_ref,
+        defaultModel=updated.get('model', ''),
         h3Registered=h3_registered,
         nocaRegistered=noca_registered,
         renderRegistered=render_registered,
