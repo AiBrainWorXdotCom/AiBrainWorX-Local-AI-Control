@@ -215,10 +215,6 @@ The catalog includes six dataset preparation guides. Thirteen saved instruction 
 
 In **Chat → Open video**, review a completed local MP4 inside the Chat panel using the Windows Media Player component when installed. Play/pause, seek, volume and fullscreen use its native controls. No video is uploaded or sent to the text model. Video model generation is not integrated yet. See [training and platform guide](docs/training-and-platforms.md) and [video workflow](docs/local-video.md).
 
-## Support development
-
-[Support AiBrainWorX on Ko-fi](https://ko-fi.com/aibrainworx). Contributions help fund more hardware coverage, model testing and accessible local-AI tools. The application remains MIT; tips do not buy benchmark claims or favorable reviews.
-
 ## Verification
 
 ```powershell

@@ -62,7 +62,6 @@
 - Optional Android project/ADB inventory and Blender main-thread inspection bridges.
 - Thirteen workflow templates, eight original skills and four reviewed upstream references.
 - In-Chat local video preview through the optional Windows Media Player component.
-- Ko-fi support links; no payment credentials, downloads or automatic training.
 
 ## 0.3.0-alpha.1
 
