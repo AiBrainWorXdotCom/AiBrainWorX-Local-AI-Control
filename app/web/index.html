@@ -521,6 +521,7 @@ async function api(url, method='GET', body=null) {
 const PANELS = {
   opencode:        { title: 'OpenCode Studio',           group: 'Coding & Runtime',  desc: 'Auto-paired live OpenCode coding workspace', grow: true, flush: true },
   runtime:         { title: 'Model & OpenCode Control',  group: 'Coding & Runtime',  desc: 'Start/Stop Basalt, llama.cpp or Strata + OpenCode sync' },
+  noca_agent:      { title: 'NOCA Computer Agent',       group: 'Coding & Runtime',  desc: 'Model-agnostic native desktop control (~2s start) preconfigured for Unreal Engine & Blender + MCP', grow: true },
   benchmark:       { title: 'Live Benchmark Arena',      group: 'Benchmark & Testing', desc: 'Live GSM8K, MMLU-Pro, MATH, IFEval, Needle & Speed bench + Leaderboard', grow: true },
   basalt_engine:   { title: 'Basalt 1M Engine Monitor',  group: 'Monitor & Telemetry', desc: 'Live tok/s, KV cache, MTP accept %, VRAM/Peer expert hits' },
   opencode_tele:   { title: 'OpenCode Remote Telemetry', group: 'Monitor & Telemetry', desc: 'Live tok/s, latency, tokens, cost & tool success for remote & local OpenCode models' },
@@ -534,7 +535,7 @@ const PANELS = {
   local_settings:  { title: 'Local Model Folders & Paths', group: 'Settings & Updates', desc: 'Add/remove ModelRoots folders, engine executables & H3 paths' },
   profiles_prompts:{ title: 'Profiles, Prompts & Bridges', group: 'Settings & Updates', desc: 'Project profiles, prompt presets, sampling, Blender/Unreal/Android bridges', grow: true },
   update_center:   { title: 'Update Center',             group: 'Settings & Updates', desc: 'Read-only version checks for launcher, runtimes, models, skills & plugins', grow: true },
-  skills_lib:      { title: 'Skills & Templates (14)',   group: 'Settings & Updates', desc: 'Browse all bundled skills (including awx-local-video-h3 & awx-showcase-video) & templates', grow: true },
+  skills_lib:      { title: 'Skills & Templates (15)',   group: 'Settings & Updates', desc: 'Browse all bundled skills (H3 video, Showcase video, NOCA Unreal/Blender) & templates', grow: true },
   local_chat:      { title: 'Direct Local Chat',         group: 'Tools & Memory',    desc: 'Loopback chat with active local model + reasoning trace', grow: true },
   memory_diag:     { title: 'Memory, Diagnostics & Training', group: 'Tools & Memory', desc: 'SQLite project memory, handoff export, diagnostics, plugins & LoRA', grow: true },
 };
@@ -611,6 +612,9 @@ const S = {
   libLiveQuery: '',
   installJobs: [],
   _doneJobIds: {},
+  nocaData: null,
+  nocaGoal: '',
+  nocaPreset: 'unreal',
   discovered: [],
   chatHistory: [],
   memItems: [],
@@ -973,6 +977,7 @@ function hydrateAllPanels(savedOcFrame=null) {
   renderBasaltLogsPanel();
   renderSysTelemetryPanel();
   renderH3Panel();
+  renderNocaPanel();
   renderModelsCfgPanel();
   renderModelLibraryPanel();
   renderLocalSettingsPanel();
@@ -1452,8 +1457,9 @@ function renderRuntimePanel() {
       ${quickHtml}
       ${(!managed && phase === 'stopped' && !qList.length) ? `<div class="muted mono" style="font-size:10.5px;margin-bottom:5px;">External backend (${esc(active.model.backend)}): start in its own app or add a local folder above.</div>` : ''}
       <div class="row between" style="padding-top:5px;border-top:1px solid var(--line);">
-        <span class="mono muted" style="font-size:11px;">OPENCODE · <strong style="color:var(--emerald);">${mcpCount} MCP${mcpCount===1?'':'s'}${oc.hasH3Mcp ? ' + H3' : ''}</strong></span>
+        <span class="mono muted" style="font-size:11px;">OPENCODE · <strong style="color:var(--emerald);">${mcpCount} MCP${mcpCount===1?'':'s'}${oc.hasH3Mcp ? ' + H3' : ''}${oc.hasNocaMcp ? ' + NOCA' : ''}</strong></span>
         <div class="row" style="gap:4px;">
+          <button class="hud-btn" id="btnDeckOpenNoca" title="Open NOCA Computer Agent (Unreal Engine & Blender Desktop Control)" style="padding:4px 7px;">NOCA</button>
           <button class="hud-btn" id="btnOcSyncDeck" style="padding:4px 8px;">Sync MCP</button>
         </div>
       </div>
@@ -1464,6 +1470,7 @@ function renderRuntimePanel() {
   if ($('btnDeckOpenLab')) $('btnDeckOpenLab').addEventListener('click', () => applyPreset('lab'));
   if ($('btnDeckBrowseLib')) $('btnDeckBrowseLib').addEventListener('click', () => { S.libMode = 'models'; S.libFitFilter = 'fits'; applyPreset('lab'); });
   if ($('btnDeckOpenDownloads')) $('btnDeckOpenDownloads').addEventListener('click', () => openInstallQueueModal());
+  if ($('btnDeckOpenNoca')) $('btnDeckOpenNoca').addEventListener('click', () => openNocaModal());
   if ($('btnDeckAddFolder')) $('btnDeckAddFolder').addEventListener('click', async () => {
     try {
       const p = await browsePath('folder', 'all', 'Select your local models folder (.gguf / .basalt)');
@@ -1797,6 +1804,314 @@ function renderH3Panel() {
     try { const r = await api('/api/h3/free', 'POST', {}); toast(r.detail || 'Freed H3 VRAM.'); pollTelemetry(); }
     catch (e) { toast(e.message, 'err'); }
   });
+}
+
+// 8B. NOCA COMPUTER AGENT (MODEL-AGNOSTIC NATIVE DESKTOP + UNREAL ENGINE & BLENDER)
+async function pollNocaStatus(force=false) {
+  if (!force && document.visibilityState !== 'visible') return;
+  const modalOpen = S.modal && S.modal.kind === 'noca';
+  const panelOpen = !!$('wbody-noca_agent');
+  const runningTask = (S.nocaData && S.nocaData.tasks || []).some(t => t.status === 'running' || t.status === 'waiting_approval');
+  if (!force && !modalOpen && !panelOpen && !runningTask) return;
+  try {
+    S.nocaData = await api('/api/noca/status');
+    if (panelOpen) renderNocaPanel();
+    if (modalOpen) _renderNocaModalBody();
+  } catch {}
+}
+
+function _buildNocaContentHtml(d, isModal=false) {
+  const armed = !!d.armed;
+  const ctrl = d.controllers || {};
+  const compUp = !!(ctrl.computer && ctrl.computer.running);
+  const am = d.activeModel || {};
+  const mcps = d.preconfiguredMcps || [];
+  const tasks = d.tasks || [];
+  const presets = d.appPresets || { unreal: 'Unreal Engine (UE 5 + UEFN)', blender: 'Blender 3D Studio', desktop: 'Desktop & Browser', auto: 'Auto / General Desktop' };
+  const pKey = S.nocaPreset || d.defaultAppPreset || 'unreal';
+
+  return `
+    <div class="sub-card" style="margin-bottom:8px;border-color:${armed ? 'rgba(255,176,32,.65)' : 'rgba(0,245,155,.35)'};background:${armed ? 'rgba(255,176,32,.07)' : 'rgba(7,12,19,.95)'};">
+      <div class="row between" style="gap:6px;margin-bottom:6px;">
+        <div class="row" style="gap:6px;">
+          <span class="badge ${armed ? 'amber' : 'green'}">${armed ? 'ARMED · LIVE DESKTOP' : 'DISARMED · SAFE'}</span>
+          <span class="badge ${compUp ? 'green' : ''}">NATIVE :${(ctrl.computer && ctrl.computer.port) || 8000} ${compUp ? 'ONLINE' : 'OFF'}</span>
+        </div>
+        <div class="row" style="gap:5px;">
+          <button class="hud-btn ${armed ? '' : 'primary'}" data-noca-arm="${armed ? '0' : '1'}" style="padding:4px 9px;">${armed ? 'Disarm' : 'Arm Desktop Control'}</button>
+          <button class="hud-btn danger" data-noca-estop="1" style="padding:4px 9px;font-weight:700;">&#9632; EMERGENCY STOP</button>
+        </div>
+      </div>
+      <div class="mono" style="font-size:11.5px;color:${armed ? 'var(--amber)' : 'var(--muted)'};">
+        ${armed
+          ? 'Armed: You or your active LLM (via noca-local MCP) can request desktop clicks/actions. Step approval is ' + (d.requireApproval ? 'ON.' : 'OFF.')
+          : 'Safe mode: NOCA cannot click or type until you click "Arm Desktop Control". Native controller starts in ~2s with zero VM required.'}
+      </div>
+    </div>
+
+    <div class="sub-card" style="margin-bottom:8px;">
+      <div class="row between" style="margin-bottom:5px;gap:6px;">
+        <span class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;">ACTIVE MODEL + UNREAL ENGINE &amp; BLENDER PRECONFIG</span>
+        <button class="hud-btn primary" data-noca-sync="1" style="padding:3px 9px;">Sync Model + UE/Blender + MCP</button>
+      </div>
+      <div class="mono" style="font-size:12px;margin-bottom:5px;">
+        Model: <strong>${esc(am.modelId || 'none')}</strong> <span class="muted">(${esc(am.backend || '')} · ${esc(am.baseUrl || '')})</span>
+        ${am.visionCapable ? '<span class="badge green" style="margin-left:5px;">VISION READY</span>' : '<span class="badge amber" style="margin-left:5px;" title="Enable Vision on your model or set an optional Vision Model override for GUI clicking">TEXT ONLY — ADD VISION FOR CLICKS</span>'}
+      </div>
+      <div class="row" style="gap:5px;margin-bottom:6px;">
+        <span class="badge ${d.unrealReady ? 'green' : ''}">UNREAL ENGINE: ${d.unrealReady ? 'PRECONFIGURED' : 'READY (SET PROJECT)'}</span>
+        <span class="badge ${d.blenderReady ? 'green' : ''}">BLENDER: ${d.blenderReady ? 'PRECONFIGURED' : 'OPTIONAL'}</span>
+        ${mcps.map(m => `<span class="badge" title="${esc(m.summary)}">MCP: ${esc(m.name)}</span>`).join('')}
+      </div>
+      <div class="row" style="gap:5px;">
+        ${!d.repoCloned
+          ? `<button class="hud-btn primary" data-noca-clone="1">1. Clone AiBrainWorXdotCom/NOCA</button>`
+          : `<span class="badge green">NOCA REPO FOUND</span>`}
+        ${d.repoCloned && !d.agentInstalled
+          ? `<button class="hud-btn primary" data-noca-install="1">2. Setup NOCA Python Runtime</button>`
+          : (d.agentInstalled ? '<span class="badge green">AGENT READY</span>' : '')}
+        <button class="hud-btn ${compUp ? '' : 'primary'}" data-noca-ctrl="${compUp ? 'stop' : 'start'}" ${!d.controllerAvailable ? 'disabled title="Clone NOCA first"' : ''}>${compUp ? 'Stop Native Controller' : 'Start Native Controller (~2s)'}</button>
+        ${!isModal ? '<button class="hud-btn" data-noca-openmodal="1">Full View &amp; Vision Config</button>' : ''}
+      </div>
+    </div>
+
+    ${isModal ? `
+      <div class="sub-card" style="margin-bottom:8px;border-color:rgba(34,211,238,.32);">
+        <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px;">OPTIONAL DEDICATED VISION MODEL &amp; TARGET SETTINGS</div>
+        <div class="fgrid" style="margin-bottom:6px;">
+          <label class="f"><span>NOCA Folder Path</span>
+            <div class="row" style="flex-wrap:nowrap;gap:4px;">
+              <input id="nocaRootInp" value="${esc(d.nocaRoot || '')}" placeholder="Cloned NOCA folder">
+              <button class="hud-btn" id="btnNocaBrowseRoot">...</button>
+            </div>
+          </label>
+          <label class="f"><span>Target Host (127.0.0.1 = Native)</span><input id="nocaHostInp" value="${esc(d.targetHost || '127.0.0.1')}"></label>
+          <label class="f"><span>Optional Vision Model ID</span><input id="nocaVisModInp" value="${esc(am.visionOverride || '')}" placeholder="e.g. gemma-4-12b-it (leave blank to use active)"></label>
+          <label class="f"><span>Optional Vision Base URL</span><input id="nocaVisUrlInp" value="${esc(am.visionBaseUrl || '')}" placeholder="http://127.0.0.1:8080/v1"></label>
+        </div>
+        <div class="row between">
+          <div class="row" style="gap:10px;">
+            <label class="row mono" style="font-size:11.5px;gap:4px;"><input type="checkbox" id="nocaChkUe" style="width:auto;" ${d.includeUnrealMcp ? 'checked' : ''}>Unreal Engine MCPs</label>
+            <label class="row mono" style="font-size:11.5px;gap:4px;"><input type="checkbox" id="nocaChkBl" style="width:auto;" ${d.includeBlenderMcp ? 'checked' : ''}>Blender MCPs</label>
+            <label class="row mono" style="font-size:11.5px;gap:4px;"><input type="checkbox" id="nocaChkOc" style="width:auto;" ${d.importOpenCodeCreativeMcps ? 'checked' : ''}>Import OpenCode UE/Blender</label>
+          </div>
+          <button class="hud-btn primary" id="btnNocaSaveCfg">Save &amp; Sync Config</button>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="sub-card" style="margin-bottom:8px;">
+      <div class="row between" style="margin-bottom:5px;gap:6px;">
+        <span class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;">RUN COMPUTER-USE TASK</span>
+        <select data-noca-preset="1" style="width:225px;padding:4px 7px;font-size:11.5px;">
+          ${Object.entries(presets).map(([k, lbl]) => `<option value="${esc(k)}" ${k === pKey ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+        </select>
+      </div>
+      <textarea data-noca-goal="1" rows="${isModal ? 3 : 2}" placeholder="Example (Unreal): Open World Settings and verify lighting / Post Process Volume&#10;Example (Blender): Switch viewport to Rendered shading and inspect active camera">${esc(S.nocaGoal)}</textarea>
+      <div class="row between" style="margin-top:6px;">
+        <label class="row mono" style="font-size:11.5px;gap:5px;">
+          <input type="checkbox" data-noca-reqapp="1" style="width:auto;" ${d.requireApproval ? 'checked' : ''}>
+          Require step approval before clicking (Recommended)
+        </label>
+        <button class="hud-btn primary" data-noca-run="1" ${!armed ? 'disabled title="Arm Desktop Control above first"' : ''}>Run NOCA Task</button>
+      </div>
+    </div>
+
+    ${tasks.length ? `
+      <div>
+        <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:5px;">RECENT NOCA TASKS (${tasks.length})</div>
+        ${tasks.slice(0, isModal ? 10 : 3).map(t => `
+          <div class="job-card ${t.status === 'completed' || t.status === 'succeeded' ? 'done' : (t.status === 'error' ? 'err' : '')}">
+            <div class="row between" style="margin-bottom:3px;">
+              <strong class="mono" style="font-size:12px;">${esc((t.goal || '').slice(0, 72))}</strong>
+              <span class="badge ${t.status === 'running' ? 'amber' : (t.status === 'error' ? 'red' : 'green')}">${esc(String(t.status || '').toUpperCase())}</span>
+            </div>
+            <div class="mono muted" style="font-size:11px;">${esc(t.modelId || '')} · ${esc(t.appPreset || '')} · via ${esc(t.triggeredBy || 'user')}</div>
+            <div class="mono" style="font-size:11.5px;margin-top:3px;color:var(--text);word-break:break-word;">${esc(t.detail || '')}</div>
+            ${t.pendingRequest && t.pendingRequest.request_id ? `
+              <div class="row" style="margin-top:6px;gap:6px;">
+                <span class="mono" style="font-size:11.5px;color:var(--amber);">Approval needed: ${esc(t.pendingRequest.summary || t.pendingRequest.request_id)}</span>
+                <button class="hud-btn primary" data-noca-approve="${esc(t.id)}" data-noca-req="${esc(t.pendingRequest.request_id)}">Approve</button>
+                <button class="hud-btn danger" data-noca-deny="${esc(t.id)}" data-noca-req="${esc(t.pendingRequest.request_id)}">Deny</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+  `;
+}
+
+function _bindNocaEvents(container, isModal=false) {
+  if (!container) return;
+  const armBtn = container.querySelector('[data-noca-arm]');
+  if (armBtn) armBtn.addEventListener('click', async () => {
+    const nextArmed = armBtn.dataset.nocaArm === '1';
+    try {
+      const r = await api('/api/noca/arm', 'POST', { armed: nextArmed });
+      toast(r.detail || (nextArmed ? 'Desktop Control ARMED.' : 'Desktop Control disarmed.'));
+      await pollNocaStatus(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  const estopBtn = container.querySelector('[data-noca-estop]');
+  if (estopBtn) estopBtn.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/noca/emergency-stop', 'POST', {});
+      toast(r.detail || 'Emergency Stop executed.');
+      await pollNocaStatus(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  const syncBtn = container.querySelector('[data-noca-sync]');
+  if (syncBtn) syncBtn.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/noca/sync', 'POST', {});
+      await api('/api/opencode/sync', 'POST', { includeNoca: true, reload: true }).catch(() => {});
+      toast(`Synced NOCA -> ${r.activeModel.modelId} (${(r.preconfiguredMcps || []).length} UE/Blender MCPs) + registered noca-local MCP!`);
+      await pollNocaStatus(true);
+      refreshOverview(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  const cloneBtn = container.querySelector('[data-noca-clone]');
+  if (cloneBtn) cloneBtn.addEventListener('click', () => {
+    openGitHubCloneModal({
+      id: 'AiBrainWorXdotCom/NOCA',
+      name: 'NOCA',
+      owner: 'AiBrainWorXdotCom',
+      license: 'Apache-2.0',
+      language: 'Python',
+      summary: 'NVIDIA Open Computer Agent (NOCA) — standalone native desktop controller (~2s start) & OpenShell sandbox preconfigured for Unreal Engine & Blender.',
+      source: 'https://github.com/AiBrainWorXdotCom/NOCA',
+    });
+  });
+  const instBtn = container.querySelector('[data-noca-install]');
+  if (instBtn) instBtn.addEventListener('click', async () => {
+    instBtn.disabled = true;
+    instBtn.textContent = 'Installing venv...';
+    try {
+      const r = await api('/api/noca/install-runtime', 'POST', {});
+      toast(r.detail || 'NOCA runtime installed!');
+      await pollNocaStatus(true);
+    } catch (e) {
+      instBtn.disabled = false;
+      instBtn.textContent = '2. Setup NOCA Python Runtime';
+      toast(e.message, 'err');
+    }
+  });
+  const ctrlBtn = container.querySelector('[data-noca-ctrl]');
+  if (ctrlBtn) ctrlBtn.addEventListener('click', async () => {
+    const act = ctrlBtn.dataset.nocaCtrl;
+    try {
+      const r = await api(`/api/noca/controllers/${act}`, 'POST', act === 'start' ? { services: ['computer'] } : {});
+      if (r.errors && r.errors.length) toast(r.errors.join(' '), 'err');
+      else toast(act === 'start' ? 'Native computer_controller started (~2s)!' : 'Stopped native controller.');
+      await pollNocaStatus(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  const openModalBtn = container.querySelector('[data-noca-openmodal]');
+  if (openModalBtn) openModalBtn.addEventListener('click', () => openNocaModal());
+
+  const presetSel = container.querySelector('[data-noca-preset]');
+  if (presetSel) presetSel.addEventListener('change', (e) => { S.nocaPreset = e.target.value; });
+  const goalTa = container.querySelector('[data-noca-goal]');
+  if (goalTa) goalTa.addEventListener('input', (e) => { S.nocaGoal = e.target.value; });
+  const reqAppChk = container.querySelector('[data-noca-reqapp]');
+  if (reqAppChk) reqAppChk.addEventListener('change', async (e) => {
+    try { await api('/api/noca/arm', 'POST', { armed: !!(S.nocaData && S.nocaData.armed), requireApproval: e.target.checked }); await pollNocaStatus(true); }
+    catch (err) { toast(err.message, 'err'); }
+  });
+  const runBtn = container.querySelector('[data-noca-run]');
+  if (runBtn) runBtn.addEventListener('click', async () => {
+    const goal = (S.nocaGoal || '').trim();
+    if (!goal) { toast('Enter a task goal first.', 'err'); return; }
+    try {
+      const r = await api('/api/noca/run', 'POST', {
+        goal,
+        appPreset: S.nocaPreset || 'unreal',
+        mode: 'sequential',
+        requireApproval: reqAppChk ? reqAppChk.checked : true,
+      });
+      toast(`NOCA task started on ${r.modelId}!`);
+      await pollNocaStatus(true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+
+  container.querySelectorAll('[data-noca-approve]').forEach(b => b.addEventListener('click', async () => {
+    try { await api('/api/noca/respond', 'POST', { taskId: b.dataset.nocaApprove, requestId: b.dataset.nocaReq, decision: 'approve' }); toast('Approved NOCA step.'); await pollNocaStatus(true); }
+    catch (e) { toast(e.message, 'err'); }
+  }));
+  container.querySelectorAll('[data-noca-deny]').forEach(b => b.addEventListener('click', async () => {
+    try { await api('/api/noca/respond', 'POST', { taskId: b.dataset.nocaDeny, requestId: b.dataset.nocaReq, decision: 'deny' }); toast('Denied NOCA step.'); await pollNocaStatus(true); }
+    catch (e) { toast(e.message, 'err'); }
+  }));
+
+  if (isModal) {
+    if ($('btnNocaBrowseRoot')) $('btnNocaBrowseRoot').addEventListener('click', async () => {
+      try { const p = await browsePath('folder', 'all', 'Select cloned NOCA repository folder'); if (p && $('nocaRootInp')) $('nocaRootInp').value = p; }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    if ($('btnNocaSaveCfg')) $('btnNocaSaveCfg').addEventListener('click', async () => {
+      try {
+        await api('/api/noca/sync', 'POST', {
+          nocaRoot: $('nocaRootInp').value.trim(),
+          targetHost: $('nocaHostInp').value.trim() || '127.0.0.1',
+          visionModel: $('nocaVisModInp').value.trim(),
+          visionBaseUrl: $('nocaVisUrlInp').value.trim(),
+          includeUnrealMcp: $('nocaChkUe').checked,
+          includeBlenderMcp: $('nocaChkBl').checked,
+          importOpenCodeCreativeMcps: $('nocaChkOc').checked,
+        });
+        toast('Saved & synced NOCA config for active model + Unreal/Blender!');
+        await pollNocaStatus(true);
+      } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+}
+
+function renderNocaPanel() {
+  const body = $('wbody-noca_agent');
+  if (!body) return;
+  if (body.querySelector('textarea:focus, input:focus')) return;
+  if (!S.nocaData) {
+    body.innerHTML = '<div class="muted mono">Checking NOCA Computer Agent &amp; Unreal/Blender bridges...</div>';
+    pollNocaStatus(true);
+    return;
+  }
+  const d = S.nocaData;
+  if ($('wled-noca_agent')) $('wled-noca_agent').className = 'led ' + (d.armed ? 'amber' : (d.controllers && d.controllers.computer && d.controllers.computer.running ? 'green' : 'cyan'));
+  if ($('wsub-noca_agent')) $('wsub-noca_agent').textContent = d.armed ? 'ARMED · LIVE' : 'SAFE · DISARMED';
+  body.innerHTML = _buildNocaContentHtml(d, false);
+  _bindNocaEvents(body, false);
+}
+
+function _renderNocaModalBody() {
+  if (!S.modal || S.modal.kind !== 'noca') return;
+  const host = $('awxModalBody');
+  if (!host || host.querySelector('textarea:focus, input:focus')) return;
+  if (!S.nocaData) {
+    host.innerHTML = '<div class="muted mono">Inspecting NOCA status...</div>';
+    return;
+  }
+  $('awxModalLed').className = 'led ' + (S.nocaData.armed ? 'amber' : 'green');
+  host.innerHTML = _buildNocaContentHtml(S.nocaData, true);
+  _bindNocaEvents(host, true);
+}
+
+async function openNocaModal() {
+  S.modal = { kind: 'noca' };
+  $('awxModalTitle').textContent = 'NOCA COMPUTER AGENT · UNREAL ENGINE & BLENDER CONTROL';
+  $('awxModalLed').className = 'led cyan';
+  $('awxModalOverlay').classList.add('open');
+  $('awxModalBody').innerHTML = '<div class="muted mono">Loading NOCA status, active model &amp; Unreal/Blender bridges...</div>';
+  $('awxModalFoot').innerHTML = `
+    <div class="row" style="gap:6px;">
+      <button class="hud-btn" id="btnNocaDockPanel">Dock as Panel</button>
+      <a class="hud-btn" href="https://github.com/AiBrainWorXdotCom/NOCA" target="_blank" rel="noopener">NOCA GitHub &#8599;</a>
+    </div>
+    <button class="hud-btn" id="btnNocaClose">Close</button>
+  `;
+  $('btnNocaClose').addEventListener('click', closeAwxModal);
+  $('btnNocaDockPanel').addEventListener('click', () => { closeAwxModal(); dockPick('noca_agent', 'right'); });
+  await pollNocaStatus(true);
 }
 
 // 9. MODELS & MULTI-GPU CONFIGURATOR
@@ -3029,6 +3344,7 @@ async function renderProfilesPromptsPanel() {
       <label class="row" style="gap:4px;"><input type="checkbox" id="ppCont" style="width:auto;" ${p.autoContinue!==false?'checked':''}><span class="mono" style="font-size:11px;">Auto-continue</span></label>
       <label class="row" style="gap:4px;"><input type="checkbox" id="ppMem" style="width:auto;" ${p.useMemory?'checked':''}><span class="mono" style="font-size:11px;">Include Memory</span></label>
       <label class="row" style="gap:4px;"><input type="checkbox" id="ppBlender" style="width:auto;" ${p.useBlender?'checked':''}><span class="mono" style="font-size:11px;">Blender MCP</span></label>
+      <label class="row" style="gap:4px;"><input type="checkbox" id="ppNoca" style="width:auto;" ${p.useNoca?'checked':''}><span class="mono" style="font-size:11px;">NOCA Computer Agent</span></label>
       <label class="row" style="gap:4px;"><input type="checkbox" id="ppAndroid" style="width:auto;" ${p.useAndroid?'checked':''}><span class="mono" style="font-size:11px;">Android/ADB</span></label>
       <label class="row" style="gap:4px;"><input type="checkbox" id="ppTrain" style="width:auto;" ${p.allowTraining?'checked':''}><span class="mono" style="font-size:11px;">Allow LoRA Training</span></label>
     </div>
@@ -3070,6 +3386,7 @@ async function renderProfilesPromptsPanel() {
       cand.autoContinue = $('ppCont').checked;
       cand.useMemory = $('ppMem').checked;
       cand.useBlender = $('ppBlender').checked;
+      cand.useNoca = $('ppNoca').checked;
       cand.useAndroid = $('ppAndroid').checked;
       cand.allowTraining = $('ppTrain').checked;
       await api('/api/profile/save', 'POST', { profile: cand, revision: st.revision, saveAsNew });
@@ -3443,6 +3760,7 @@ pollInstallJobs(true);
 setInterval(pollTelemetry, 2500);
 setInterval(pollLoadingState, 1500);
 setInterval(() => pollInstallJobs(false), 1500);
+setInterval(() => pollNocaStatus(false), 3000);
 setInterval(pollBasaltMonitor, 4000);
 setInterval(pollOpenCodeTele, 4000);
 setInterval(pollBenchmark, 750);

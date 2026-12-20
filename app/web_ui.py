@@ -129,6 +129,7 @@ import live_benchmark
 import model_backends as backends
 import model_installer
 import model_lifecycle
+import noca_integration
 import opencode_integration
 import plugin_host
 import project_memory
@@ -339,6 +340,11 @@ def _quick_load_model(cfg_path: str, body: dict) -> dict:
             pm.setdefault('splitMode', 'layer')
             pm.setdefault('mainGpu', 0)
     saved = core.save_profile(config, {'profile': active, 'revision': st.get('revision', 0), 'saveAsNew': False})
+    try:
+        if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
+            noca_integration.sync_config(config, saved.get('active') or active)
+    except Exception:
+        pass
     auto_start = bool(body.get('autoStart', True))
     if not auto_start or bk not in ('basalt', 'llamacpp', 'strata'):
         return {'saved': True, 'started': False, 'profile': saved.get('active')}
@@ -432,6 +438,7 @@ def _read_settings_view(config: dict) -> dict:
         'h3OutputDir': str(config.get('H3OutputDir') or ''),
         'h3PrimaryPort': int(config.get('H3PrimaryPort') or 8191),
         'h3SecondaryPort': int(config.get('H3SecondaryPort') or 8192),
+        'nocaRoot': str(config.get('NocaRoot') or ''),
         'gatewayPort': int(config.get('GatewayPort') or 8082),
         'presets': core.presets(),
     }
@@ -476,6 +483,7 @@ def _save_settings_local(cfg_path: str, body: dict) -> dict:
         ('h3ServerScript', 'H3ServerScript', 'H3 MCP server script'),
         ('h3McpPython', 'H3McpPython', 'H3 MCP Python'),
         ('h3OutputDir', 'H3OutputDir', 'H3 output folder'),
+        ('nocaRoot', 'NocaRoot', 'NOCA folder'),
     )
     for src_key, dst_key, label in optional_map:
         if src_key in body:
@@ -807,6 +815,11 @@ def make_handler(config_path: str):
                     self._send_json(h3_coordinator.status(config, active, include_gpus=True))
                     return
 
+                if path == '/api/noca/status':
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json(noca_integration.inspect(config, active))
+                    return
+
                 if path == '/api/opencode/url':
                     self._send_json(opencode_integration.web_service_url(config, start_if_stopped=False))
                     return
@@ -972,11 +985,23 @@ def make_handler(config_path: str):
 
                 if path == '/api/profile/switch':
                     st = core.ensure_state(config)
-                    self._send_json(core.select_profile(config, {'id': body.get('id', ''), 'revision': st.get('revision', 0)}))
+                    res = core.select_profile(config, {'id': body.get('id', ''), 'revision': st.get('revision', 0)})
+                    try:
+                        if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
+                            noca_integration.sync_config(config, res.get('active') or core.get_profile(core.ensure_state(config)))
+                    except Exception:
+                        pass
+                    self._send_json(res)
                     return
 
                 if path == '/api/profile/save':
-                    self._send_json(core.save_profile(config, body))
+                    res = core.save_profile(config, body)
+                    try:
+                        if (noca_integration._state_dir(config) / 'noca-agent.toml').is_file():
+                            noca_integration.sync_config(config, res.get('active') or core.get_profile(core.ensure_state(config)))
+                    except Exception:
+                        pass
+                    self._send_json(res)
                     return
 
                 if path == '/api/models/discover':
@@ -1001,9 +1026,64 @@ def make_handler(config_path: str):
                 if path == '/api/opencode/sync':
                     active = core.get_profile(core.ensure_state(config))
                     self._send_json(opencode_integration.sync(config, active, {
-                        key: body[key] for key in ('includeH3', 'includeRenderCommand', 'reload', 'setDefault', 'useGateway')
+                        key: body[key] for key in ('includeH3', 'includeNoca', 'includeRenderCommand', 'reload', 'setDefault', 'useGateway')
                         if key in body
                     }))
+                    return
+
+                if path == '/api/noca/sync':
+                    if body.get('nocaRoot') is not None:
+                        _save_settings_local(cfg_path, {'nocaRoot': str(body.get('nocaRoot') or '').strip()})
+                        config = self._load_cfg()
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json(noca_integration.sync_config(config, active, body))
+                    return
+
+                if path == '/api/noca/arm':
+                    self._send_json(noca_integration.set_armed(
+                        config,
+                        bool(body.get('armed', False)),
+                        body.get('requireApproval'),
+                    ))
+                    return
+
+                if path == '/api/noca/controllers/start':
+                    self._send_json(noca_integration.start_controllers(config, body.get('services')))
+                    return
+
+                if path == '/api/noca/controllers/stop':
+                    self._send_json(noca_integration.stop_controllers())
+                    return
+
+                if path == '/api/noca/emergency-stop':
+                    self._send_json(noca_integration.emergency_stop(config))
+                    return
+
+                if path == '/api/noca/run':
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json(noca_integration.run_task(
+                        config,
+                        active,
+                        goal=str(body.get('goal') or ''),
+                        app_preset=str(body.get('appPreset') or 'auto'),
+                        mode=str(body.get('mode') or 'sequential'),
+                        require_approval=body.get('requireApproval'),
+                        triggered_by='web-ui',
+                    ))
+                    return
+
+                if path == '/api/noca/respond':
+                    self._send_json(noca_integration.respond_task(
+                        config,
+                        str(body.get('taskId') or ''),
+                        str(body.get('requestId') or ''),
+                        decision=str(body.get('decision') or ''),
+                        answer=str(body.get('answer') or ''),
+                    ))
+                    return
+
+                if path == '/api/noca/install-runtime':
+                    self._send_json(noca_integration.install_local_runtime(config))
                     return
 
                 if path == '/api/opencode/desktop':

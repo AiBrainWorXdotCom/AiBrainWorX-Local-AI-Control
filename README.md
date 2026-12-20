@@ -33,7 +33,7 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 | **Benchmark** | Run 6 deterministic local speed, reasoning, instruction-following, and long-context retrieval suites with a live streaming scoreboard and persisted leaderboard (HumanEval is disabled pending sandboxed execution). |
 | **Telemetry Ops** | Watch the 3-column monitoring wall: GPU, CPU/RAM/disk, Basalt 1M engine, API Request Monitor, live logs, OpenCode remote usage, and MiniMax H3 handoff. |
 | **Model Lab** | Browse **178 verified models** & **42 curated GitHub repos** (plus unrestricted live HF/GitHub search and `+ URL`), filter by **`Fits My Rig`** / **`VRAM Only`** for your detected GPUs, download SHA-256-verified GGUF/Basalt quants or clone GitHub repos inside spacious popup modals, configure multi-GPU splits, and chat directly over loopback. |
-| **Settings** | Manage local model folders (`ModelRoots`), engine & H3 paths, project profiles & prompt presets, sampling, read-only Update Center, 13 bundled skills, SQLite Memory, Diagnostics, Plugins & Training preflight. |
+| **Settings** | Manage local model folders (`ModelRoots`), engine & H3 paths, project profiles & prompt presets, sampling, read-only Update Center, **15 bundled/reference skills**, **NOCA Computer Agent** (native Unreal Engine & Blender desktop control with safety arming & Emergency Stop), SQLite Memory, Diagnostics, Plugins & Training preflight. |
 | **Focus** | Distraction-free coding with `OpenCode Studio`, `Model & OpenCode Control`, and `Basalt 1M Engine Monitor`. |
 
 ![Telemetry Ops 3-column monitoring wall showing live Basalt 1M, Dual-GPU, OpenCode Remote Telemetry, Logs, and H3 handoff](media/aibrainworx-webui-telemetry-ops.png)

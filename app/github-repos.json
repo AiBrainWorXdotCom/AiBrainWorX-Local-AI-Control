@@ -182,6 +182,20 @@
     "checked": "2026-12-20"
   },
   {
+    "id": "AiBrainWorXdotCom/NOCA",
+    "name": "NOCA",
+    "owner": "AiBrainWorXdotCom",
+    "category": "coding",
+    "stars": 1,
+    "license": "Apache-2.0",
+    "language": "Python",
+    "summary": "NVIDIA Open Computer Agent (NOCA): computer, browser, and terminal automation for any local OpenAI-compatible model (standalone native Windows/Linux/macOS controllers or isolated OpenShell VM).",
+    "note": "Standalone native desktop controller (~2s start, zero VM needed) + optional OpenShell sandbox; preconfigured in AiBrainWorX Launcher for Unreal Engine & Blender.",
+    "source": "https://github.com/AiBrainWorXdotCom/NOCA",
+    "cloneUrl": "https://github.com/AiBrainWorXdotCom/NOCA.git",
+    "checked": "2026-12-20"
+  },
+  {
     "id": "anomalyco/opencode",
     "name": "opencode",
     "owner": "anomalyco",

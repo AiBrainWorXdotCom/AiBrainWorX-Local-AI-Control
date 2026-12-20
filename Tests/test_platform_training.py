@@ -83,8 +83,9 @@ class PlatformTraining(unittest.TestCase):
  def test_bundled_workflows_are_available_without_training_permission(self):
   import training_mcp
   guides=training_mcp.execute('workflow_list',{})['guides']
-  self.assertEqual(len(guides),9)
-  self.assertIn('awx-local-video-h3', {guide['id'] for guide in guides})
+  self.assertEqual(len(guides),11)
+  guide_ids={guide['id'] for guide in guides}
+  self.assertTrue({'awx-local-video-h3','awx-showcase-video','awx-noca-computer-agent'}.issubset(guide_ids))
   result=training_mcp.execute('workflow_read',{'id':'awx-offline-lora'})
   self.assertEqual(result['license'],'MIT');self.assertIn('LoRA',result['markdown'])
   with self.assertRaises(ValueError):training_mcp.execute('workflow_read',{'id':'../config.local.json'})

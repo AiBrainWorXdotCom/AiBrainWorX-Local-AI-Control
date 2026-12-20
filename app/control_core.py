@@ -102,7 +102,7 @@ def default_profile(config):
                 enginePython=config.get('EnginePython', ''), unrealProjectName=config.get('UnrealProjectName', ''),
                 preset='general', useInstructions=False, instructions=presets()[0]['text'],
                 overrideSampling=False, temperature=.7, topP=.9, maxOutputTokens=4096,
-                model=backends.default_model(config), useMemory=False, autoContinue=True, useAndroid=False, useBlender=False,
+                model=backends.default_model(config), useMemory=False, autoContinue=True, useAndroid=False, useBlender=False, useNoca=False,
                 allowTraining=False, training=dict(training_local.DEFAULTS))
 
 
@@ -121,6 +121,7 @@ def ensure_state(config):
         profile.setdefault('autoContinue', True)
         profile.setdefault('useAndroid', False)
         profile.setdefault('useBlender', False)
+        profile.setdefault('useNoca', False)
         profile.setdefault('allowTraining', False)
         profile.setdefault('training',dict(training_local.DEFAULTS))
     return state
@@ -169,9 +170,9 @@ def validate_profile(value, config=None, previous=None):
     value['unrealProjectName'] = projects[0].stem if len(projects) == 1 else ''
     value.setdefault('useAndroid',False)
     value.setdefault('autoContinue',True)
-    value.setdefault('useBlender',False);value.setdefault('allowTraining',False)
+    value.setdefault('useBlender',False);value.setdefault('useNoca',False);value.setdefault('allowTraining',False)
     value['training']=training_local.validate_settings(value.get('training',{}))
-    for field in ('useInstructions', 'overrideSampling', 'useMemory', 'autoContinue', 'useAndroid','useBlender','allowTraining'):
+    for field in ('useInstructions', 'overrideSampling', 'useMemory', 'autoContinue', 'useAndroid','useBlender','useNoca','allowTraining'):
         if type(value.get(field)) is not bool:
             raise ValueError('Invalid checkbox value.')
     text = value.get('instructions', '')
@@ -355,6 +356,7 @@ def prepare_clients(config):
             'args':[str(android_bridge)],'env':{'ANDROID_PROJECT_ROOT':profile['workspaceRoot']},'toolCallTimeoutMs':15000}})
     extra_bridges=[]
     if profile.get('useBlender'):extra_bridges.append(('blender_local',ROOT/'bridge/blender_mcp.py',{}))
+    if profile.get('useNoca'):extra_bridges.append(('noca_local',ROOT/'bridge/noca_mcp.py',{'AWX_CONFIG_PATH':config.get('_configPath',str(ROOT/'config.local.json'))}))
     extra_bridges.append(('awx_training',ROOT/'bridge/training_mcp.py',{'AWX_CONFIG':config.get('_configPath',str(ROOT/'config.local.json')),'AWX_PROFILE':identity}))
     for server_name,path,environment in extra_bridges:
         patch.append({'id':'mcp-'+server_name,'name':'@deepseek-ai/dsh-mcp-client','config':{'serverName':server_name,'transport':'stdio','command':config['PythonExecutable'],'args':[str(path)],'env':environment,'toolCallTimeoutMs':30000}})

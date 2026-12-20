@@ -36,6 +36,15 @@
     "id": "awx-showcase-video"
   },
   {
+    "name": "awx-noca-computer-agent",
+    "kind": "Bundled original",
+    "license": "MIT",
+    "path": "awx-noca-computer-agent/SKILL.md",
+    "url": "",
+    "review": "Original AiBrainWorX workflow for model-agnostic NOCA native desktop control preconfigured with Unreal Engine and Blender MCP bridges. Does not install runtimes or weights.",
+    "id": "awx-noca-computer-agent"
+  },
+  {
     "name": "awx-model-dataset-review",
     "kind": "Bundled original",
     "license": "MIT",

@@ -13,11 +13,14 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
 import model_backends as backends
+
+APP_DIR = Path(__file__).resolve().parent
 
 RENDER_DESCRIPTION = 'Render local MiniMax H3 video from references or first and last frames'
 RENDER_TEMPLATE_DEFAULT = (
@@ -144,6 +147,7 @@ def inspect(config: dict) -> dict:
         providerIds=sorted(providers.keys()),
         mcpServers=sorted(servers.keys()),
         hasH3Mcp='h3-local' in servers,
+        hasNocaMcp='noca-local' in servers,
         hasRenderCommand='render' in commands,
         detail=(
             'OpenCode Desktop configuration found.'
@@ -278,6 +282,21 @@ def _sync(config: dict, profile: dict, options: dict) -> dict:
                 servers['h3-local'] = {'type': 'local', 'command': cmd}
                 h3_registered = True
 
+    noca_registered = False
+    if options.get('includeNoca', bool(profile.get('useNoca'))):
+        noca_script = (APP_DIR.parent / 'bridge' / 'noca_mcp.py').resolve()
+        py_exe = str(config.get('PythonExecutable') or sys.executable)
+        if noca_script.is_file() and py_exe:
+            mcp = updated.setdefault('mcp', {})
+            if not isinstance(mcp, dict):
+                raise ValueError('opencode.json mcp section must be a JSON object. No changes were written.')
+            servers = mcp.setdefault('servers', {})
+            if not isinstance(servers, dict):
+                raise ValueError('opencode.json mcp.servers must be a JSON object. No changes were written.')
+            if 'noca-local' not in servers:
+                servers['noca-local'] = {'type': 'local', 'command': [py_exe, str(noca_script)]}
+                noca_registered = True
+
     render_registered = False
     if options.get('includeRenderCommand', h3_registered):
         commands = updated.setdefault('commands', {})
@@ -325,6 +344,7 @@ def _sync(config: dict, profile: dict, options: dict) -> dict:
         modelKey=model_key,
         modelRef=f'{provider_id}/{model_key}',
         h3Registered=h3_registered,
+        nocaRegistered=noca_registered,
         renderRegistered=render_registered,
         backupFile=backup_name,
         reloaded=reloaded,
