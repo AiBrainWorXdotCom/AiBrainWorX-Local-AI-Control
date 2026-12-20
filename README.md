@@ -44,6 +44,8 @@ new loopback **dockable Web UI (`127.0.0.1:8085`)** with **4 resizable dock zone
 
 ![Model Lab showing Models & Multi-GPU Config, Direct Local Chat, and 130-model Library with org logos](media/aibrainworx-webui-model-lab.png)
 
+![Settings preset showing Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics](media/aibrainworx-webui-settings.png)
+
 ![Add Panel drawer with L/M/R/B dock placement buttons](media/aibrainworx-webui-add-panel.png)
 
 [Detailed Web UI & Multi-GPU Workstation Guide](docs/web-ui-workstation.md) · [Linux Setup & Headless Guide](docs/linux.md) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
@@ -56,18 +58,65 @@ Our **Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF, IQ1_M** also contributes local codi
 
 [Development workflow and responsibilities](docs/development-workflow.md) · [Fresh performance review](docs/reviews/2026-10-25-performance.md)
 
-## Start without Git commands
+## Installation & Quick Start (Windows & Linux)
 
-Start on **64-bit Windows 10/11** with an internet connection for initial dependencies. You do not need a GitHub account, Microsoft account, Unreal Engine or Git commands. A local model server and model are required for chat; they are separate downloads. The tested large Strata preset uses an NVIDIA GPU, 12 GB VRAM, 32 GB RAM and about 120 GB free SSD space; this is **one tested preset**, not the requirement for every smaller model or external backend.
+The launcher is a **portable source package** — no registry registration, no fixed install path, no Node build step, and no bundled model weights. It automatically detects your **single GPU or multi-GPU hardware** (NVIDIA CUDA on Windows/Linux, plus AMD ROCm on Linux).
 
-1. [Download the ZIP](https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control/archive/refs/heads/main.zip). In File Explorer, right-click it → **Extract All**. Open the extracted folder containing `Setup.cmd`; do not run from inside the ZIP.
-2. Double-click **Setup.cmd**. In **Step 1**, answer `y` to install missing Python / Node.js prerequisites through Windows Package Manager, or follow the printed official manual links. Python must be working **64-bit 3.10+** with SQLite and venv; setup offers Python 3.12. Node.js LTS includes npm. Git is offered only if you choose Strata. Installer dialogs may ask for approval; declined/failed installs stop with recovery instructions.
-3. In **Step 2**, choose `1` for Strata, `2` for Ollama, `3` for LM Studio or `4` for a local compatible server. Reuse an existing Strata model or approve its guided setup. Large downloads begin only after you type `DOWNLOAD`. For other backends, install/load the model in that app first, then enter its API address and exact installed model ID.
-4. In **Step 3**, approve the official coding-client packages. In **Step 4**, choose a project folder for the assistant to work in. An empty folder is fine. Unreal integration is optional.
-5. Wait for **Setup complete**, then double-click **Launch.cmd**. Start your managed model and wait for green **Running**. For an external backend, start the server in its own app.
-6. Open **Chat** to try a message. For coding, choose **DeepSeek Harness** on **Overview**, click **Start**, wait until ready, then **Open chat**. Codex CLI is an alternative client; it is not required to use Harness.
+### Option A — Windows 10 / 11 (64-bit, No Git Required)
 
-If an installation fails, read the last message, fix that prerequisite and rerun `Setup.cmd`. Existing downloads are retained. [Detailed steps, manual commands, common errors and a no-download prerequisite check](docs/first-run.md).
+1. **[Download the ZIP](https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control/archive/refs/heads/main.zip)**, right-click it in File Explorer → **Extract All**. Open the extracted folder containing `Setup.cmd` and `Launch.cmd` (do not run from inside the ZIP).
+2. **Run First-Time Setup:** Double-click **`Setup.cmd`** (or run `.\Setup.ps1 -CheckPrerequisites` for a read-only check).
+   - **Step 1** verifies **64-bit Python 3.10+** (with SQLite & `venv`) and **Node.js LTS**, offering official installs when missing (and skipping the optional shared `py.exe` launcher to avoid Windows installer error `1625`).
+   - **Step 2** lets you connect **Strata**, **Ollama**, **LM Studio**, or a local OpenAI-compatible server (**Basalt** and **`llama.cpp`** can also be configured right inside the Web UI). Large downloads never start unless you type `DOWNLOAD`.
+   - **Step 3–4** configure optional coding clients and your default workspace folder.
+3. **Launch the Workstation:** Double-click **`Launch.cmd`**. It starts the loopback Web UI server on **`http://127.0.0.1:8085`** and opens your browser automatically.
+4. **Add Your Local Model Folder & Start a Model:**
+   - Click **`Settings`** (or **`Model Lab`**) → **`+ Browse Folder`** under **Local Model Folders (`ModelRoots`)** to add your `.basalt` / `.gguf` folder.
+   - In **`Model Lab → Models & Multi-GPU Config`**, select your backend (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, or `Compatible`), pick a discovered weight (or browse with `...`), click **`Save Profile`**, and click **`Start Model`**.
+
+> Need troubleshooting, manual `winget` commands, or recovery steps? See [First-Time Windows Setup & Recovery](docs/first-run.md).
+
+### Option B — Linux (64-bit: Ubuntu, Debian, Fedora, Arch, Pop!_OS, WSL2)
+
+```bash
+# 1. Install Python 3.10+ (and optional zenity for GUI folder browsing)
+# Ubuntu / Debian / Pop!_OS:
+sudo apt update && sudo apt install -y python3 python3-venv zenity
+
+# 2. Clone or extract the source package
+git clone https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control.git
+cd AiBrainWorX-Local-AI-Control
+chmod +x setup.sh launch.sh
+
+# 3. Check Python, NVIDIA/ROCm GPUs & local engines (read-only)
+./setup.sh --check-prerequisites
+
+# 4. Run interactive setup (writes private config.local.json; no sudo required)
+./setup.sh
+
+# 5. Launch the Fullscreen Dockable Web UI Workstation (opens http://127.0.0.1:8085)
+./launch.sh
+```
+
+**Headless Linux GPU Server (SSH Port Forwarding):**
+
+```bash
+# On the Linux GPU server:
+./launch.sh --headless --port 8085
+
+# On your local machine, forward loopback port 8085 and open http://127.0.0.1:8085:
+ssh -L 8085:127.0.0.1:8085 user@your-linux-rig
+```
+
+Full Linux instructions, AMD ROCm notes, and CLI commands (`./launch.sh --action status|start|stop|diagnose`): [Linux Setup Guide](docs/linux.md).
+
+### First Steps Inside the Workstation
+
+- **`Vibe Code`:** Start/stop your managed model, code inside the embedded dark workspace, and watch live per-GPU, engine, and local/cloud session telemetry.
+- **`Benchmark`:** Run any of the **6 deterministic local suites** (`GSM8K-Mini`, `MMLU-Pro-Mini`, `MATH / AIME-Mini`, `IFEval-Mini`, `Needle-in-a-Haystack`, `Throughput & TTFT Stress Bench`) on your own hardware and compare models in your private leaderboard.
+- **`Settings`:** Add or remove local model folders (`ModelRoots`), edit default engine & H3 paths, manage Profiles & Prompt Presets, run read-only **Update Center** checks, read all **13 bundled Skills**, and use **SQLite Project Memory**, **Diagnostics**, **Plugins**, and **Local LoRA Preflight**.
+
+If an installation fails on Windows, read the last message, fix that prerequisite and rerun `Setup.cmd`. Existing downloads are retained. [Detailed Windows setup & common errors](docs/first-run.md).
 
 The model card shows **Stopped**, amber **Starting / Stopping**, and green **Running** states. Start is highlighted when available; Stop becomes active while an owned Strata model starts or runs. Loading does not freeze the window. Other backends remain controlled in their own apps. Shutdown verifies that the captured process tree exited, including when Windows reports a child that already ended.
 
@@ -175,9 +224,9 @@ step, with candidate-side backups and no service restarts.
 [Context/output safeguards](docs/context-and-output.md) ·
 [Update Center](docs/update-center.md) · [Plugins and migration](docs/user-plugins.md)
 
-## Separate Linux edition
+## Native Windows & Linux support
 
-[Native Linux / WSL alpha](https://github.com/AiBrainWorXdotCom/AiBrainWorX-Local-AI-Control-Linux) reuses the core with its own browser UI, POSIX process controller and local state. It does not replace this Windows application. See that repository for its exact acceptance limits; Windows benchmark results are not Linux measurements.
+This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `Launch.cmd`) and **64-bit Linux** (`./setup.sh` + `./launch.sh`) using the same loopback Web UI workstation (`app/web_ui.py`), with a pure-Python POSIX model lifecycle manager (`app/model_lifecycle.py`), Linux `/proc` host telemetry, NVIDIA `nvidia-smi` + AMD `rocm-smi` GPU detection, and `zenity`/`kdialog` native folder picking. See [Linux Setup Guide](docs/linux.md) for distro packages and SSH headless forwarding. Windows benchmark measurements are not Linux measurements — run the built-in Benchmark Arena on your own hardware.
 
 ## Small PCs through powerful workstations
 
@@ -199,7 +248,7 @@ Audio, vision, embeddings and video use dedicated runtimes; cataloguing them doe
 - **Hardware:** 2x **NVIDIA GeForce RTX 3060 (12 GB each / 24 GB VRAM)**, Intel Core i7-7800X (6C/12T), 32 GB RAM, Windows 11 Pro.
 - **Primary LLM:** [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) — `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP.basalt` on **Basalt v0.7.2-ampere.1** (`127.0.0.1:8083`, `q4_0` KV, dual-GPU `peer` mode, `1,048,576` max context).
 - **Live OpenCode chat (captured in screenshots above):** **93.1 tok/s decode / 140.9 tok/s prefill**, **63.7%** MTP speculative accept, **67% VRAM / 33% peer** expert hit split.
-- **Live Benchmark Arena (`HumanEval-Mini`):** **100% (5/5) @ 116.5 tok/s avg decode**, **0.69 s TTFT**.
+- **Live Benchmark Arena (`Throughput & TTFT Stress Bench`, 3/3 passed, temp 0):** **103.0 tok/s mean decode** (**112.1 tok/s** Medium Code Generation @ `0.36 s` TTFT, **99.4 tok/s** Sustained Decode @ `0.38 s` TTFT, **97.5 tok/s** Fast Short Generation; `22.3 s` wall time; `67.3%` MTP accept). Short benchmark prompts measure a small fraction of the configured 1M context capacity.
 - **Local GGUF alternatives (`llama.cpp`):** [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), [ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF), and [AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF).
 - **Local Video + Audio:** [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (ComfyUI `8191`, FL2VA 8-step Turbo, `864×480`, 73 frames / 3s @ 24fps): **365.67 s** execution (`~15.26 s/it` steady after cold load from archive storage).
 - **Coding Client & Add-ons:** [OpenCode](https://opencode.ai/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [ComfyUI](https://github.com/comfyanonymous/ComfyUI), [Strata](https://github.com/Niko1221/Strata), and optional Blender / Unreal / Twinmotion / `h3-local` MCP servers.

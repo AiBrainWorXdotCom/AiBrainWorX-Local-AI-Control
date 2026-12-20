@@ -5,21 +5,18 @@ telemetry, local benchmark suites, and MiniMax H3 GPU handoff into one workspace
 Use a separate model runtime and install its weights before starting inference.
 The launcher source ZIP does not contain model weights or a standalone Windows executable.
 
-## 1. Start the desktop or Web UI
+## 1. Start the Workstation Web UI
 
-Run **Setup.cmd** on first use. For desktop controls, open **Launch.cmd**. For the
-browser workspace, run the following from the launcher folder in PowerShell.
+Run **Setup.cmd** (Windows) or **`./setup.sh`** (Linux) on first use, then start the browser workstation:
 
-```powershell
-powershell -NoProfile -File .\app\Launcher.ps1 -Action WebUI
-```
+- **Windows:** Double-click **`Launch.cmd`** (or run `powershell -NoProfile -File .\app\Launcher.ps1 -Action WebUI`).
+- **Linux:** Run **`./launch.sh`** (or `./launch.sh --headless` for SSH port forwarding).
 
-Open `http://127.0.0.1:8085` in your browser. Use `-WebPort 18085` if the
-default port is occupied. Keep the server terminal open while you work.
-The browser enables the private API when it loads the launcher page. After
-restarting the server, refresh the page to get a new session.
+Open `http://127.0.0.1:8085` in your browser (opens automatically on desktop). Use `-WebPort 18085` (Windows) or `--port 18085` (Linux) if port 8085 is busy. Keep the terminal open while you work. The browser receives a per-process session token when loading the page — after restarting the server, refresh the page.
 
-![Windows desktop workspace with the model, coding client, and H3 handoff controls](../media/aibrainworx-model-launcher.png)
+![Fullscreen Dockable Web UI Workstation — Vibe Code layout with live Dual-GPU, Basalt 1M, and Session Telemetry](../media/aibrainworx-webui-vibe-code.png)
+
+![Settings preset with Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics](../media/aibrainworx-webui-settings.png)
 
 ## 2. Pick a layout and arrange panels
 

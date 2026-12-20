@@ -54,41 +54,43 @@ SCENES = [
         'title': 'Tactical Local AI Workstation',
         'text': (
             'Most local AI setups are a mess of terminal windows and guesswork. '
-            'So we turned the AI Brain Works Model Launcher into a fullscreen, dockable sci-fi workstation. '
-            'It automatically detects your GPU or multi-GPU rig. '
+            'So we turned the AI Brain Works Model Launcher into a fullscreen, dockable sci-fi workstation '
+            'for both Windows and Linux. It automatically detects your GPU or multi-GPU rig. '
             'The stats you see in this video are from our own dual RTX 3060 test bench, so download it and run your own tests.'
         ),
         'captions': [
             'Most local AI setups are a mess of terminal windows and guesswork.',
-            'AiBrainWorX Model Launcher auto-detects your single or multi-GPU rig.',
+            'Built for Windows & Linux — auto-detects your single or multi-GPU rig.',
             'Stats shown are from our own test bench — download and run your own tests.',
         ],
     },
     {
         'id': '02_vibecode',
         'chapter': '02 — 08',
-        'title': 'Embedded OpenCode Studio',
+        'title': 'Embedded Coding Workspace',
         'text': (
-            'Launch it in one command on localhost port 8085, and OpenCode Studio auto-pairs directly inside the deck '
-            'in matching AMOLED dark mode. Zero manual login, zero popup windows, and safe MCP sync that backs up your config first.'
+            'Launch it in one command on Windows or Linux on localhost port 8085, and your coding workspace '
+            'pairs automatically right inside the deck in matching dark AMOLED mode. '
+            'Zero manual login, zero popup windows, and safe config sync that backs up your files first.'
         ),
         'captions': [
-            'Launch on 127.0.0.1:8085 — OpenCode Studio auto-pairs inside the deck.',
-            'Matched Dark + AMOLED styling with zero manual login or popup windows.',
-            'Safe MCP sync backs up opencode.json before updating local profiles.',
+            'One command on Windows or Linux (127.0.0.1:8085) — auto-pairs inside the deck.',
+            'Matched Dark + AMOLED workspace with zero manual login or popup windows.',
+            'Safe config sync automatically creates a backup before updating local profiles.',
         ],
     },
     {
         'id': '03_telemetry',
         'chapter': '03 — 08',
-        'title': 'Auto-GPU & Basalt 1M Monitor',
+        'title': 'Auto-GPU & Engine Telemetry',
         'text': (
-            'On the left, real-time telemetry automatically detects every GPU in your system — one card, two cards, or more — '
-            'alongside live Basalt 1M stats: decode speed, prompt prefill, Multi-Token Prediction accept rate, '
+            'On the left, real-time telemetry automatically detects every GPU in your system — '
+            'single card or multi-GPU across NVIDIA CUDA and Linux AMD ROCm — '
+            'alongside live Basalt 1M stats: decode speed, prompt prefill, draft acceptance, '
             'expert hits, and quantized KV cache capacity up to one million tokens.'
         ),
         'captions': [
-            'Auto-detects every GPU in your system — single card or multi-GPU.',
+            'Auto-detects every GPU — NVIDIA CUDA & Linux AMD ROCm, 1 GPU or multi-GPU.',
             'Our test bench: 93.1 tok/s decode, 140.9 tok/s prefill, 63.7% MTP accept.',
             'Tracks VRAM, thermals, watts, clocks, expert hits, and KV cache live.',
         ],
@@ -96,16 +98,16 @@ SCENES = [
     {
         'id': '04_remote',
         'chapter': '04 — 08',
-        'title': 'OpenCode Remote Cloud Telemetry',
+        'title': 'Local + Cloud Session Telemetry',
         'text': (
-            'Even better, when you switch to a remote cloud model inside OpenCode, '
-            'our remote telemetry panel reads live effective throughput, turn latency, tool reliability, '
+            'Even better, when you switch to a remote cloud model inside your coding workspace, '
+            'our session telemetry panel reads live effective throughput, turn latency, tool reliability, '
             'cached tokens, and session cost, putting local and cloud models on the exact same screen.'
         ),
         'captions': [
-            'Switch to a remote cloud model in OpenCode — telemetry updates live.',
+            'Switch between local and cloud models — session telemetry updates live.',
             'Tracks effective tok/s, turn latency, tool success %, cache reads & cost.',
-            'Local dual-GPU and remote cloud performance side by side in one cockpit.',
+            'Local GPU and remote cloud performance side by side in one cockpit.',
         ],
     },
     {
@@ -127,47 +129,47 @@ SCENES = [
     {
         'id': '06_ops_h3',
         'chapter': '06 — 08',
-        'title': 'Telemetry Ops & MiniMax H3 Handoff',
+        'title': 'Telemetry Ops & GPU Handoff',
         'text': (
             'Telemetry Ops expands everything into a three-column command wall: '
             'API request inspection, live engine logs, host CPU and storage bars, '
-            'and MiniMax H3 GPU handoff so your dual-GPU language model and local ComfyUI video renders never collide in VRAM.'
+            'and MiniMax H3 GPU handoff so your language model and local ComfyUI video renders never collide in VRAM.'
         ),
         'captions': [
             'Telemetry Ops: 3-column command wall with zero scrolling inside panes.',
             'API Request Monitor, live filterable logs, and host CPU/RAM/storage.',
-            'MiniMax H3 GPU handoff protects VRAM between Basalt and ComfyUI 8191.',
+            'GPU handoff coordinates VRAM safely between local LLMs and ComfyUI 8191.',
         ],
     },
     {
         'id': '07_modellab',
         'chapter': '07 — 08',
-        'title': '130-Model Library & Dockable Panels',
+        'title': 'Model Lab, Settings & Dockable Panels',
         'text': (
-            'Model Lab automatically detects your GPUs for single-card or multi-GPU setups across Basalt, llama.cpp, '
-            'Strata, Ollama, and LM Studio, with direct local chat and a 130-model library complete with publisher logos. '
-            'Drag any panel across four resizable dock zones, or click Add Panel to build your own layout.'
+            'Model Lab configures single or multi-GPU setups across Basalt, llama.cpp, Strata, Ollama, and LM Studio, '
+            'alongside a 130-model library with publisher logos. Open the new Settings preset to add local model folders, '
+            'manage profiles and prompts, check read-only updates, browse 13 bundled skills, or drag any panel across four dock zones.'
         ),
         'captions': [
-            'Auto-detects single or multi-GPU rigs for Basalt, llama.cpp, Ollama & more.',
-            '130-model library with verified late-2026 releases & cached org logos.',
-            'Drag panels across Left, Main, Right & Bottom zones — or click + Add Panel.',
+            'Model Lab: 130-model library with logos + single & multi-GPU backend config.',
+            'New Settings preset: Local Model Folders, Update Center, Profiles, Skills & Memory.',
+            'Drag any panel across Left, Main, Right & Bottom zones — or click + Add Panel.',
         ],
     },
     {
         'id': '08_outro',
         'chapter': '08 — 08',
-        'title': 'Run Your Own Tests',
+        'title': 'Windows & Linux — Run Your Own Tests',
         'text': (
-            'Everything runs locally with zero dependencies beyond Python, per-process token auth, and MIT-licensed source code. '
-            'All stats in this video came from our own test rig, so grab the free ZIP from GitHub, '
+            'Everything runs locally on both Windows and Linux with zero cloud telemetry, per-process token auth, and MIT-licensed source code. '
+            'All stats in this video came from our own test rig, so grab the free download from GitHub, '
             'let the launcher detect your hardware, and run your own benchmarks. '
             'Full guides are on Open Source Coder dot com and AI Brain Works dot com.'
         ),
         'captions': [
-            'Stats shown are our own test bench (2× RTX 3060) — works on 1 GPU or multi-GPU.',
-            'Download free on GitHub · Auto-detects your GPUs · Run your own benchmarks.',
-            'Full setup guides at OpenSourceCoder.com & AiBrainWorX.com.',
+            'Native Windows (Setup.cmd) & Linux (./setup.sh) — works on 1 GPU or multi-GPU.',
+            'Stats shown are our own test bench — download free and run your own benchmarks.',
+            'Free MIT source on GitHub · Guides at OpenSourceCoder.com & AiBrainWorX.com.',
         ],
     },
 ]
@@ -472,6 +474,129 @@ def draw_stat_card(
     draw_text(frame, sub, rx + 22, y + 102, 18, BGR_WHITE, mono=True, alpha=e)
 
 
+def draw_windows_logo(frame: np.ndarray, cx: int, cy: int, size: int, reveal: float, t: float):
+    """Animated glowing 4-pane Windows logo with staggered pane pop-in and pulse."""
+    if reveal <= 0.02:
+        return
+    half = size // 2
+    gap = max(3, int(size * 0.08))
+    pw = (size - gap) // 2
+    # Subtle animated glow ring behind icon
+    pulse_r = int(half * 1.25 + 4 * math.sin(t * 4.0))
+    cv2.circle(frame, (cx, cy), pulse_r, (95, 78, 16), 2, cv2.LINE_AA)
+    panes = [
+        (cx - half, cy - half, 0.00),
+        (cx + gap // 2, cy - half, 0.14),
+        (cx - half, cy + gap // 2, 0.28),
+        (cx + gap // 2, cy + gap // 2, 0.42),
+    ]
+    for idx, (px, py, delay) in enumerate(panes):
+        ep = ease_out((reveal - delay) / 0.55)
+        if ep <= 0.02:
+            continue
+        cur_w = max(2, int(pw * ep))
+        ox = px + (pw - cur_w) // 2
+        oy = py + (pw - cur_w) // 2
+        # Slight animated cyan shimmer per pane
+        shimmer = 0.85 + 0.15 * math.sin(t * 4.5 + idx * 1.3)
+        col = (int(248 * shimmer), int(202 * shimmer), int(24 * shimmer))  # Vibrant Windows cyan-blue in BGR
+        cv2.rectangle(frame, (ox, oy), (ox + cur_w, oy + cur_w), col, -1)
+        cv2.rectangle(frame, (ox, oy), (ox + cur_w, oy + cur_w), (255, 240, 140), 1, cv2.LINE_AA)
+
+
+@functools.lru_cache(maxsize=16)
+def _render_tux_sprite(size: int) -> np.ndarray:
+    """Render a crisp anti-aliased stylized Linux Tux penguin logo sprite (BGRA)."""
+    s = size * 2  # 2x supersampling for silky smooth anti-aliased edges
+    im = Image.new('RGBA', (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, 'RGBA')
+    cx, cy = s // 2, s // 2
+
+    # Outer glowing emerald rim shadow
+    d.ellipse((int(s * 0.15), int(s * 0.16), int(s * 0.85), int(s * 0.88)), fill=(0, 245, 155, 42))
+
+    # Penguin dark body + head silhouette
+    d.ellipse((int(s * 0.22), int(s * 0.28), int(s * 0.78), int(s * 0.85)), fill=(16, 22, 30, 255), outline=(80, 251, 179, 245), width=max(3, s // 42))
+    d.ellipse((int(s * 0.30), int(s * 0.12), int(s * 0.70), int(s * 0.48)), fill=(16, 22, 30, 255), outline=(80, 251, 179, 245), width=max(3, s // 42))
+
+    # Flippers (left & right wings)
+    d.polygon([
+        (int(s * 0.25), int(s * 0.42)),
+        (int(s * 0.12), int(s * 0.62)),
+        (int(s * 0.20), int(s * 0.70)),
+        (int(s * 0.30), int(s * 0.56)),
+    ], fill=(22, 30, 40, 255), outline=(80, 251, 179, 230))
+    d.polygon([
+        (int(s * 0.75), int(s * 0.42)),
+        (int(s * 0.88), int(s * 0.62)),
+        (int(s * 0.80), int(s * 0.70)),
+        (int(s * 0.70), int(s * 0.56)),
+    ], fill=(22, 30, 40, 255), outline=(80, 251, 179, 230))
+
+    # Classic bright white Tux belly
+    d.ellipse((int(s * 0.31), int(s * 0.39), int(s * 0.69), int(s * 0.81)), fill=(242, 248, 252, 255))
+
+    # Eyes (white ovals + dark pupils + specular sparkle)
+    d.ellipse((int(s * 0.37), int(s * 0.21), int(s * 0.48), int(s * 0.34)), fill=(250, 252, 255, 255))
+    d.ellipse((int(s * 0.52), int(s * 0.21), int(s * 0.63), int(s * 0.34)), fill=(250, 252, 255, 255))
+    d.ellipse((int(s * 0.41), int(s * 0.25), int(s * 0.47), int(s * 0.32)), fill=(12, 16, 22, 255))
+    d.ellipse((int(s * 0.53), int(s * 0.25), int(s * 0.59), int(s * 0.32)), fill=(12, 16, 22, 255))
+    d.ellipse((int(s * 0.43), int(s * 0.26), int(s * 0.45), int(s * 0.28)), fill=(255, 255, 255, 255))
+    d.ellipse((int(s * 0.55), int(s * 0.26), int(s * 0.57), int(s * 0.28)), fill=(255, 255, 255, 255))
+
+    # Golden-amber Tux beak
+    d.polygon([
+        (int(s * 0.41), int(s * 0.34)),
+        (int(s * 0.59), int(s * 0.34)),
+        (int(s * 0.50), int(s * 0.44)),
+    ], fill=(255, 178, 36, 255), outline=(210, 120, 10, 255))
+
+    # Golden-amber webbed feet
+    d.ellipse((int(s * 0.23), int(s * 0.78), int(s * 0.46), int(s * 0.90)), fill=(255, 172, 28, 255), outline=(210, 118, 10, 255), width=max(2, s // 60))
+    d.ellipse((int(s * 0.54), int(s * 0.78), int(s * 0.77), int(s * 0.90)), fill=(255, 172, 28, 255), outline=(210, 118, 10, 255), width=max(2, s // 60))
+
+    im = im.resize((size, size), Image.Resampling.LANCZOS)
+    return np.asarray(im)[:, :, [2, 1, 0, 3]]
+
+
+def draw_linux_tux_logo(frame: np.ndarray, cx: int, cy: int, size: int, reveal: float, t: float):
+    """Animated glowing Linux Tux penguin emblem with spring scale-in and gentle float."""
+    if reveal <= 0.02:
+        return
+    ep = ease_out(reveal)
+    cur = max(12, int(size * (0.55 + 0.45 * ep)))
+    bob = int(4 * math.sin(t * 3.8 + 1.2))
+    pulse_r = int((cur // 2) * 1.15 + 4 * math.sin(t * 4.0 + 1.5))
+    cv2.circle(frame, (cx, cy + bob), pulse_r, (95, 145, 42), 2, cv2.LINE_AA)
+    spr = _render_tux_sprite(size)
+    if cur != size:
+        spr = cv2.resize(spr, (cur, cur), interpolation=cv2.INTER_AREA)
+    x1 = cx - cur // 2
+    y1 = cy + bob - cur // 2
+    if x1 < 0 or y1 < 0 or x1 + cur > W or y1 + cur > H:
+        return
+    m = (spr[:, :, 3:4].astype(np.float32) / 255.0) * ep
+    roi = frame[y1:y1 + cur, x1:x1 + cur].astype(np.float32)
+    frame[y1:y1 + cur, x1:x1 + cur] = (roi * (1.0 - m) + spr[:, :, :3].astype(np.float32) * m).astype(np.uint8)
+
+
+def draw_dual_os_badge(frame: np.ndarray, x: int, y: int, w: int, h: int, reveal: float, t: float, compact: bool = False):
+    """Animated Windows + Linux dual-platform showcase card with glowing animated logos."""
+    if reveal <= 0.02:
+        return
+    e = ease_out(reveal)
+    rx = int(x + (1.0 - e) * 44)
+    draw_panel_box(frame, rx, y, rx + w, y + h, BGR_MINT, fill_alpha=0.90 * e, accent_bar=True)
+    icon_sz = 46 if compact else 64
+    cy = y + h // 2
+    draw_windows_logo(frame, rx + 54, cy, icon_sz, reveal, t)
+    draw_text(frame, '+', rx + (104 if compact else 116), cy - 18, 30, BGR_MUTED, mono=True, align=0.5, alpha=e)
+    draw_linux_tux_logo(frame, rx + (154 if compact else 174), cy, icon_sz + 8, max(0.0, (reveal - 0.15) / 0.85), t)
+    tx = rx + (206 if compact else 232)
+    draw_text(frame, 'WINDOWS & LINUX', tx, y + (18 if compact else 22), 26 if compact else 32, BGR_WHITE, alpha=e)
+    draw_text(frame, 'Setup.cmd · ./setup.sh · CUDA & ROCm', tx, y + (54 if compact else 64), 17 if compact else 19, BGR_MINT, mono=True, alpha=e)
+
+
 def draw_spinning_gpu(frame: np.ndarray, cx: int, cy: int, t: float, label: str, vram_txt: str, col: tuple[int, int, int]):
     """Animated RTX 3060 card with rotating dual fans (AiBrainWorX Lab signature)."""
     y = cy + int(5 * math.sin(t * 2.2))
@@ -683,21 +808,23 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             draw_text(frame, 'CONCEPT ART', W - 96, 694, 21, BGR_WHITE, mono=True, align=1.0)
             tp = ease_out(st / 0.65)
             draw_text(frame, 'TACTICAL LOCAL AI WORKSTATION', 96, 774 + int(20 * (1 - tp)), 96, BGR_WHITE, alpha=tp)
-            draw_text(frame, 'AUTO-DETECTS YOUR GPUS   /   LIVE BENCHMARKS   /   EMBEDDED OPENCODE   /   1M CONTEXT',
-                      100, 892, 26, BGR_MINT, mono=True, alpha=tp)
+            draw_text(frame, 'WINDOWS & LINUX   /   AUTO-DETECTS YOUR GPUS   /   LIVE BENCHMARKS   /   1M CONTEXT',
+                      100, 892, 25, BGR_MINT, mono=True, alpha=tp)
             return frame
 
-        # Beat 2 (33..67%): Cascading 3-Preset Workstation Preview over 3D Wireframe
+        # Beat 2 (33..67%): Animated Windows + Linux Logos + Cascading 3-Preset Workstation Preview
         if p < 0.667:
             bp = (p - 0.333) / 0.334
             tp = ease_out(bp / 0.25)
-            draw_text(frame, 'ONE DOCKABLE WORKSTATION', 96, 134 + int(22 * (1 - tp)), 74, BGR_WHITE, alpha=tp)
-            draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   BASALT  ·  LLAMA.CPP  ·  STRATA  ·  OLLAMA  ·  OPENCODE',
-                      100, 224, 23, BGR_MINT, mono=True, alpha=tp)
+            draw_text(frame, 'WINDOWS & LINUX', 96, 128 + int(22 * (1 - tp)), 78, BGR_WHITE, alpha=tp)
+            draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   NVIDIA CUDA & LINUX AMD ROCm',
+                      100, 218, 23, BGR_MINT, mono=True, alpha=tp)
+            # Animated Windows 4-pane + Linux Tux dual-platform card at top right!
+            draw_dual_os_badge(frame, W - 640, 118, 544, 118, min(1.0, bp / 0.35), gt, compact=False)
             previews = [
-                ('VIBE CODE  ·  OPENCODE', assets['vibe'], BGR_MINT),
+                ('VIBE CODE  ·  DARK WORKSPACE', assets['vibe'], BGR_MINT),
                 ('TELEMETRY OPS  ·  LIVE GPUs', assets['ops'], BGR_CYAN),
-                ('MODEL LAB  ·  130 MODELS', assets['lab'], BGR_ORANGE),
+                ('SETTINGS  ·  FOLDERS & UPDATES', assets['settings'], BGR_ORANGE),
             ]
             cw, ch, gap = 556, 390, 30
             x0 = 96
@@ -727,7 +854,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                   100, 255, 25, BGR_CYAN, mono=True, alpha=tp)
         stats = [
             ('OUR TEST BENCH MEAN', f'{103.0 * ease_out((bp - 0.06) / 0.38):.1f} tok/s', '112.1 Coding · 0.36s TTFT', BGR_MINT),
-            ('GPU DETECTION', 'AUTO-DETECT', 'Works on 1 GPU or Multi-GPU', BGR_CYAN),
+            ('CROSS-PLATFORM', 'WIN + LINUX', '1 GPU or Multi-GPU · CUDA & ROCm', BGR_CYAN),
             ('LIVE BENCHMARKS', f'{int(6 * ease_out((bp - 0.14) / 0.30)):d} SUITES', 'GSM8K · MMLU · MATH · Speed', BGR_MINT),
             ('MODEL LIBRARY', f'{int(130 * ease_out((bp - 0.18) / 0.34)):d} MODELS', 'Verified Catalog + Org Logos', BGR_ORANGE),
         ]
@@ -747,28 +874,30 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
             cv2.line(frame, (wx, 0), (wx, H), BGR_CYAN, 3, cv2.LINE_AA)
         return frame
 
-    # SCENE 1: Vibe Code & Embedded OpenCode Studio
+    # SCENE 1: Vibe Code & Embedded Coding Workspace (with animated Windows + Linux badge)
     if scene_idx == 1:
         frame = bg_gen.render(gt, center_x=260.0, center_y=280.0, scale=1.05)
         if p < 0.58:
             e = ease_io(p / 0.58)
             cx, cy, zm = lerp(0.50, 0.61, e), lerp(0.50, 0.39, e), lerp(1.00, 1.24, e)
             rect_n = (0.325, 0.068, 0.992, 0.688)
-            lbl = 'EMBEDDED OPENCODE STUDIO  ·  AUTO-PAIRED  ·  DARK AMOLED'
+            lbl = 'EMBEDDED CODING WORKSPACE  ·  AUTO-PAIRED  ·  DARK AMOLED'
             col = BGR_MINT
         else:
             e = ease_io((p - 0.58) / 0.42)
             cx, cy, zm = lerp(0.61, 0.24, e), lerp(0.39, 0.24, e), lerp(1.24, 1.48, e)
             rect_n = (0.006, 0.068, 0.322, 0.305)
-            lbl = 'MODEL & OPENCODE CONTROL  ·  5 MCPs + H3  ·  SAFE BACKUP'
+            lbl = 'MODEL & WORKSPACE CONTROL  ·  SAFE BACKUP CONFIG SYNC'
             col = BGR_CYAN
         shot, cam = warp_ui_window(assets['vibe'], cx, cy, zm, vw, vh)
         place_framed_ui(frame, shot, vx, vy, col)
         rect = map_norm_rect(rect_n, cam, vx, vy, vw, vh)
         draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.48, gt, lbl)
-        if p > 0.60:
-            draw_stat_card(frame, W - 540, 150, 445, 136, 'SAFE CONFIG SYNC', '5 MCPs + H3',
-                           'Backs up opencode.json · Preserves auth', BGR_CYAN, (p - 0.60) / 0.16)
+        if p < 0.45:
+            draw_dual_os_badge(frame, W - 570, 134, 480, 96, min(1.0, p / 0.18), gt, compact=True)
+        elif p > 0.60:
+            draw_stat_card(frame, W - 540, 150, 445, 136, 'SAFE CONFIG SYNC', 'AUTO BACKUP',
+                           'Preserves existing configs & credentials', BGR_CYAN, (p - 0.60) / 0.16)
         return frame
 
     # SCENE 2: Dual-GPU & Basalt 1M Telemetry
@@ -796,7 +925,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
         rw = vw - ui_w - 34
         draw_stat_card(frame, rx, vy + 24, rw, 146, 'AUTO-DETECTED ON OUR RIG', '21.7 / 24 GB',
                        'Works with 1 GPU or multi-GPU setups', BGR_CYAN, p / 0.18)
-        draw_stat_card(frame, rx, vy + 200, rw, 146, 'LIVE OPEN CODE THROUGHPUT', '93.1 tok/s',
+        draw_stat_card(frame, rx, vy + 200, rw, 146, 'LIVE SESSION THROUGHPUT', '93.1 tok/s',
                        '140.9 tok/s Prefill  ·  63.7% MTP Accept', BGR_MINT, (p - 0.32) / 0.18)
         draw_stat_card(frame, rx, vy + 376, rw, 146, 'EXPERT ROUTING & KV CACHE', '67% / 33%',
                        'VRAM / Peer Split  ·  q4_0 KV (1M Cap)', BGR_ORANGE, (p - 0.54) / 0.18)
@@ -813,7 +942,7 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
         shot, cam = warp_ui_window(assets['vibe'], cx, cy, zm, ui_w, vh)
         place_framed_ui(frame, shot, vx, vy, BGR_CYAN)
         rect = map_norm_rect((0.006, 0.702, 0.332, 0.995), cam, vx, vy, ui_w, vh)
-        draw_spotlight(frame, rect, (vx, vy, vx + ui_w, vy + vh), BGR_CYAN, 0.45, gt, 'OPENCODE REMOTE TELEMETRY  ·  LIVE CLOUD + LOCAL')
+        draw_spotlight(frame, rect, (vx, vy, vx + ui_w, vy + vh), BGR_CYAN, 0.45, gt, 'LOCAL + CLOUD SESSION TELEMETRY  ·  UNIFIED VIEW')
         # Right-hand animated comparison bars floating over the 3D wireframe mesh
         cp = ease_out((p - 0.18) / 0.32)
         rx = vx + ui_w + 36
@@ -921,70 +1050,81 @@ def render_scene(scene_idx: int, st: float, sdur: float, gt: float, bg_gen: Anim
                 draw_text(frame, stxt, sx, 788, 16, col, mono=True)
             return frame
 
-    # SCENE 6: Model Lab, 130 Models & + Add Panel Docking
+    # SCENE 6: Model Lab, NEW Settings Preset & + Add Panel Docking (3-Stage Showcase!)
     if scene_idx == 6:
         frame = bg_gen.render(gt, center_x=660.0, center_y=260.0, scale=1.05)
-        if p < 0.62:
-            if p < 0.30:
-                e = ease_io(p / 0.30)
-                cx, cy, zm = lerp(0.50, 0.48, e), lerp(0.45, 0.24, e), lerp(1.00, 1.32, e)
-                rect_n = (0.262, 0.056, 0.706, 0.348)
-                lbl = 'MODELS & MULTI-GPU CONFIG  ·  BASALT PEER & LLAMA.CPP SPLITS'
-                col = BGR_CYAN
-            else:
-                e = ease_io((p - 0.30) / 0.32)
-                cx, cy, zm = lerp(0.48, 0.80, e), lerp(0.24, 0.44, e), lerp(1.32, 1.38, e)
-                rect_n = (0.710, 0.056, 0.995, 0.960)
-                lbl = '130-MODEL LIBRARY  ·  74 NEW LATE-2026 RELEASES + ORG LOGOS'
-                col = BGR_MINT
+        if p < 0.36:
+            e = ease_io(p / 0.36)
+            cx, cy, zm = lerp(0.50, 0.78, e), lerp(0.36, 0.44, e), lerp(1.04, 1.36, e)
             shot, cam = warp_ui_window(assets['lab'], cx, cy, zm, vw, vh)
+            place_framed_ui(frame, shot, vx, vy, BGR_MINT)
+            rect = map_norm_rect((0.710, 0.056, 0.995, 0.960), cam, vx, vy, vw, vh)
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_MINT, 0.42, gt, 'MODEL LAB  ·  130-MODEL LIBRARY + MULTI-GPU CONFIG')
+        elif p < 0.74:
+            sp_p = (p - 0.36) / 0.38
+            if sp_p < 0.52:
+                e = ease_io(sp_p / 0.52)
+                cx, cy, zm = lerp(0.50, 0.24, e), lerp(0.45, 0.35, e), lerp(1.00, 1.32, e)
+                rect_n = (0.006, 0.062, 0.336, 0.748)
+                lbl = 'NEW SETTINGS PRESET  ·  LOCAL MODEL FOLDERS & PATHS'
+                col = BGR_MINT
+            else:
+                e = ease_io((sp_p - 0.52) / 0.48)
+                cx, cy, zm = lerp(0.24, 0.62, e), lerp(0.35, 0.52, e), lerp(1.32, 1.24, e)
+                rect_n = (0.340, 0.520, 0.648, 0.960)
+                lbl = 'UPDATE CENTER  ·  PROFILES & PROMPTS  ·  DIAGNOSTICS  ·  SKILLS'
+                col = BGR_CYAN
+            shot, cam = warp_ui_window(assets['settings'], cx, cy, zm, vw, vh)
             place_framed_ui(frame, shot, vx, vy, col)
             rect = map_norm_rect(rect_n, cam, vx, vy, vw, vh)
-            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.44, gt, lbl)
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), col, 0.42, gt, lbl)
         else:
-            e = ease_io((p - 0.62) / 0.38)
+            e = ease_io((p - 0.74) / 0.26)
             cx, cy, zm = lerp(0.42, 0.30, e), lerp(0.46, 0.42, e), lerp(1.04, 1.24, e)
             shot, cam = warp_ui_window(assets['add'], cx, cy, zm, vw, vh)
             place_framed_ui(frame, shot, vx, vy, BGR_CYAN)
             rect = map_norm_rect((0.100, 0.045, 0.362, 0.835), cam, vx, vy, vw, vh)
-            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.44, gt, '+ ADD PANEL DRAWER  ·  13 DOCKABLE WINDOWS  ·  L / M / R / B')
+            draw_spotlight(frame, rect, (vx, vy, vx + vw, vy + vh), BGR_CYAN, 0.44, gt, '+ ADD PANEL DRAWER  ·  DOCKABLE WINDOWS  ·  L / M / R / B')
             draw_stat_card(frame, W - 565, 160, 470, 140, '4 RESIZABLE DOCK ZONES', 'L · M · R · B',
-                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (p - 0.64) / 0.16)
+                           'Drag titles · Resize splitters · Auto-saved', BGR_MINT, (p - 0.76) / 0.14)
         return frame
 
-    # SCENE 7: Reference Hardware Specs & Outro CTA over full 3D glowing wireframe mesh
+    # SCENE 7: Windows & Linux Animated Logos + Hardware Specs + Outro CTA
     frame = bg_gen.render(gt, center_x=710.0, center_y=260.0, scale=1.22)
-    overlay_logo(frame, assets['logo_lg'], 96, 120)
+    overlay_logo(frame, assets['logo_lg'], 96, 116)
     sp = ease_out((st - 0.25) / 0.70)
-    draw_text(frame, 'TEST IT ON YOUR OWN HARDWARE', 96, 260 + int(24 * (1 - sp)), 84, BGR_WHITE, alpha=sp)
-    draw_text(frame, 'AUTO-DETECTS 1 GPU OR MULTI-GPU   /   OUR TEST BENCH SHOWN   /   MIT LICENSE', 100, 360, 25, BGR_MINT, mono=True, alpha=sp)
+    draw_text(frame, 'TEST IT ON YOUR OWN HARDWARE', 96, 252 + int(24 * (1 - sp)), 82, BGR_WHITE, alpha=sp)
+    draw_text(frame, 'WINDOWS & LINUX   /   AUTO-DETECTS 1 GPU OR MULTI-GPU   /   MIT LICENSE', 100, 350, 25, BGR_MINT, mono=True, alpha=sp)
 
     # Specs rows (Qwen4-Lab clean horizontal rule style!)
     specs = [
-        ('OUR TEST GPUS', '2× RTX 3060 (Launcher auto-detects yours)'),
-        ('OUR CPU & RAM', 'Intel Core i7-7800X (6C/12T)  ·  32 GB DDR4'),
-        ('TESTED MODEL', 'Qwen4-35B-A3B on Basalt 0.7.2 (1M Cap)'),
-        ('YOUR RIG', '1 GPU or Multi-GPU · Basalt · llama.cpp · Ollama'),
+        ('WINDOWS', 'Setup.cmd · Launch.cmd · Web UI (127.0.0.1:8085)'),
+        ('LINUX', './setup.sh · ./launch.sh · CUDA & ROCm · SSH'),
+        ('OUR TEST RIG', '2× RTX 3060 · i7-7800X · 32 GB (Auto-detects yours)'),
+        ('YOUR SETUP', '1 GPU or Multi-GPU · Basalt · llama.cpp · Ollama'),
     ]
     for i, (k, v) in enumerate(specs):
-        rp = ease_out((st - (0.55 + i * 0.28)) / 0.55)
-        ry = 430 + i * 86
-        cv2.line(frame, (100, ry), (100 + int(1060 * rp), ry), BGR_BORDER, 1, cv2.LINE_AA)
-        draw_text(frame, k, 102, ry + 26, 22, BGR_MINT, mono=True, alpha=rp)
-        draw_text(frame, v, 350, ry + 16, 40, BGR_WHITE, alpha=rp)
+        rp = ease_out((st - (0.50 + i * 0.26)) / 0.55)
+        ry = 418 + i * 86
+        cv2.line(frame, (100, ry), (100 + int(1050 * rp), ry), BGR_BORDER, 1, cv2.LINE_AA)
+        draw_text(frame, k, 102, ry + 26, 22, BGR_MINT if i < 2 else BGR_CYAN, mono=True, alpha=rp)
+        draw_text(frame, v, 326, ry + 16, 36, BGR_WHITE, alpha=rp)
 
-    # Right-side glowing rotating rings emblem (matching Qwen4-Lab X299 rings!)
+    # Right-side animated Windows + Linux logos glowing inside rotating concentric rings!
     for j in range(4):
         ang = gt * (0.45 if j % 2 else -0.52) + j
-        rad = 185 - j * 24
+        rad = 205 - j * 24
         col = [BGR_MINT, BGR_MUTED, BGR_CYAN, BGR_ORANGE][j]
-        cv2.ellipse(frame, (1540, 560), (rad, rad), 0, int(ang * 57), int(ang * 57 + 250), col, 3, cv2.LINE_AA)
-    draw_text(frame, 'MIT', 1540, 520, 76, BGR_WHITE, align=0.5)
+        cv2.ellipse(frame, (1535, 550), (rad, rad), 0, int(ang * 57), int(ang * 57 + 250), col, 3, cv2.LINE_AA)
+    os_rev = min(1.0, max(0.0, (st - 0.35) / 0.90))
+    draw_windows_logo(frame, 1465, 535, 92, os_rev, gt)
+    draw_linux_tux_logo(frame, 1605, 535, 114, max(0.0, (os_rev - 0.18) / 0.82), gt)
+    draw_text(frame, 'WINDOWS  +  LINUX', 1535, 626, 21, BGR_MINT, mono=True, align=0.5, alpha=os_rev)
 
     # Bottom CTA Cards
-    cp = ease_out((st - 1.4) / 0.65)
+    cp = ease_out((st - 1.35) / 0.65)
     ctas = [
-        ('FREE ZIP ON GITHUB', 'AiBrainWorX-Local-AI-Control', BGR_MINT),
+        ('FREE DOWNLOAD ON GITHUB', 'AiBrainWorX-Local-AI-Control', BGR_MINT),
         ('DEVELOPER HUB', 'OpenSourceCoder.com', BGR_CYAN),
         ('BENCHMARKS & LAB', 'AiBrainWorX.com', BGR_ORANGE),
     ]
@@ -1074,6 +1214,7 @@ def main():
         'bench_done': load_bgr('aibrainworx-webui-benchmark.png'),
         'ops': load_bgr('aibrainworx-webui-telemetry-ops.png'),
         'lab': load_bgr('aibrainworx-webui-model-lab.png'),
+        'settings': load_bgr('aibrainworx-webui-settings.png'),
         'add': load_bgr('aibrainworx-webui-add-panel.png'),
     }
     bg_gen = AnimatedLabBackground()

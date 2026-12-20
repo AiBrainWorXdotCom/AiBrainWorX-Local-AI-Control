@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Gui','WebUI','Start','Stop','Status','Open','UnrealStatus','SyncOpenCode','OpenOpenCode','H3Status','FreeH3')][string]$Action = 'Gui', [int]$WebPort = 8085, [string]$CaptureImage = '', [string]$CaptureFrames = '', [switch]$CaptureProcessSnapshot, [ValidateSet('OpenCode','Harness','Codex')][string]$Workspace = 'OpenCode', [string]$CaptureSettingsImage = '', [ValidateSet('Overview','Chat','Models','Memory','Training','Updates','Activity')][string]$CapturePage='Overview', [string]$ConfigPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'config.local.json'))
+﻿param([ValidateSet('WebUI','Gui','Start','Stop','Status','Open','UnrealStatus','SyncOpenCode','OpenOpenCode','H3Status','FreeH3')][string]$Action = 'WebUI', [int]$WebPort = 8085, [switch]$NoBrowser, [string]$CaptureImage = '', [string]$CaptureFrames = '', [switch]$CaptureProcessSnapshot, [ValidateSet('OpenCode','Harness','Codex')][string]$Workspace = 'OpenCode', [string]$CaptureSettingsImage = '', [ValidateSet('Overview','Chat','Models','Memory','Training','Updates','Activity')][string]$CapturePage='Overview', [string]$ConfigPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'config.local.json'))
 $ErrorActionPreference = 'Stop'
 if($CaptureProcessSnapshot -and ($Action -ne 'Gui' -or $CaptureSettingsImage -or -not ($CaptureImage -or $CaptureFrames) -or $CapturePage -ne 'Activity')){throw 'CaptureProcessSnapshot requires only an Activity image or frame capture in Gui mode.'}
 $ConfigPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigPath)
@@ -196,7 +196,25 @@ switch ($Action) {
     'OpenOpenCode' { Open-OpenCode; return }
     'H3Status' { (Invoke-AwxOperation $settings $ConfigPath 'h3-status' @{includeGpus=$true}).detail; return }
     'FreeH3' { Clear-H3Vram; return }
-    'WebUI' { & $Python (Join-Path $PSScriptRoot 'web_ui.py') --config $ConfigPath --port $WebPort; return }
+    'WebUI' {
+        $url = 'http://127.0.0.1:' + $WebPort
+        Write-Host ("Starting AiBrainWorX Local AI Workstation at {0} ..." -f $url)
+        Write-Host 'Keep this window open while working. Press Ctrl+C to stop.'
+        if (-not $NoBrowser) {
+            Start-Job -ScriptBlock {
+                param($target)
+                for ($i = 0; $i -lt 40; $i++) {
+                    try {
+                        $resp = Invoke-WebRequest -UseBasicParsing -Uri ($target + '/api/health') -TimeoutSec 1
+                        if ($resp.StatusCode -eq 200) { Start-Process $target | Out-Null; break }
+                    } catch {}
+                    Start-Sleep -Milliseconds 250
+                }
+            } -ArgumentList $url | Out-Null
+        }
+        & $Python (Join-Path $PSScriptRoot 'web_ui.py') --config $ConfigPath --port $WebPort
+        return
+    }
 }
 
 . (Join-Path $PSScriptRoot 'Desktop.ps1')

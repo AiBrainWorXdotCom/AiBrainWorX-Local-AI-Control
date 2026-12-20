@@ -4,16 +4,20 @@ The **AiBrainWorX Model Launcher** includes a zero-dependency, loopback-only Web
 
 ![Vibe Code preset with embedded OpenCode Studio, Dual-GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](../media/aibrainworx-webui-vibe-code.png)
 
-## Quick Launch
+## Quick Launch (Windows & Linux)
 
-From the repository folder, start the Web UI via Python or the PowerShell launcher:
+- **Windows:** Double-click **`Launch.cmd`** (after running `Setup.cmd`), or run from PowerShell:
 
 ```powershell
-# Recommended (uses your configured Python and config.local.json)
 powershell -NoProfile -ExecutionPolicy Bypass -File app/Launcher.ps1 -Action WebUI -WebPort 8085
+```
 
-# Direct Python launch
-python app/web_ui.py --config config.local.json --port 8085
+- **Linux:** Run after `./setup.sh` ([Full Linux Guide](linux.md)):
+
+```bash
+./launch.sh --port 8085
+# Headless / SSH GPU server:
+./launch.sh --headless --port 8085
 ```
 
 Then open **`http://127.0.0.1:8085`** in any modern browser. Click **Fullscreen** in the top HUD bar (or press `F11`) for a full-bleed workstation deck. The server issues a per-process session token (`X-Awx-Token`) and enforces same-origin `Host` / `Origin` checks on local API requests — after restarting the server, simply refresh the page.
@@ -29,8 +33,11 @@ Every panel is a dockable window that can be dragged, reordered, resized, collap
 | **Vibe Code** | Daily local & cloud coding | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `OpenCode Studio` (embedded), `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
 | **Benchmark** | Screen-recording model evaluations | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Live Benchmark Arena`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Host CPU / RAM / Storage` |
 | **Telemetry Ops** | Mission-control monitoring wall | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Host CPU / RAM / Storage`, `Basalt 1M Engine Monitor`, `OpenCode Remote Telemetry`, `Basalt API Request Monitor`, `Engine Live Log Stream`, `MiniMax H3 GPU Handoff` |
-| **Model Lab** | Switching backends & exploring models | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config`, `Direct Local Chat`, `Model Library (130)` |
+| **Model Lab** | Switching backends & exploring models | `Model & OpenCode Control`, `Dual-GPU Thermal Matrix`, `Basalt 1M Engine Monitor`, `Models & Multi-GPU Config` (with `Local Model Folders` bar & native browse), `Direct Local Chat`, `Model Library (130)` |
+| **Settings** | Folders, profiles, updates & tools | `Local Model Folders & Paths` (`ModelRoots` + engine/H3 paths), `Skills & Templates (13)`, `Profiles, Prompts & Bridges`, `Update Center` (read-only), `Memory, Diagnostics, Plugins & Training` |
 | **Focus** | Distraction-free coding | `Model & OpenCode Control`, `Basalt 1M Engine Monitor`, `OpenCode Studio` |
+
+![Settings preset showing Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Diagnostics](../media/aibrainworx-webui-settings.png)
 
 Click **`+ Add Panel`** in the top HUD to dock any of the 13 panels directly into **L** (Left), **M** (Main), **R** (Right), or **B** (Bottom):
 
