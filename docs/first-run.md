@@ -148,17 +148,10 @@ Step 4 of 4: Choose your project and save local settings
 Setup complete. Open Launch.cmd to choose your coding workspace.
 ```
 
-These are real screenshots of the application **after setup**, not screenshots
-of the installer console. The first screenshot shows the model and Harness ready;
-the test used a separate Harness port, so its port number differs from the default.
-
-![Real Windows launcher workspace after the isolated setup test](../media/aibrainworx-model-launcher.png)
-
-The optional Update Center checks components without installing changes.
-
-![Real Windows launcher Update Center during the October 26 test](../media/aibrainworx-updates.png)
-
-This screenshot was captured before the alpha.6 release was published; its update status reflects that moment.
+After setup, open the launcher from `Launch.cmd`. The optional Update Center
+checks components for available updates. See the
+[workstation guide](launcher-workstation.md#1-start-the-desktop-or-web-ui) for
+the current desktop and browser views.
 
 ## Check prerequisites without installing anything
 

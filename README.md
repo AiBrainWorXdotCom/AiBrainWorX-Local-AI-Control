@@ -160,8 +160,6 @@ folder. An original shipped baseline enables three-way vendor-file comparison;
 conflicting changes require manual review. Applying a plan is a separate explicit
 step, with candidate-side backups and no service restarts.
 
-![Current Update Center](media/aibrainworx-updates.png)
-
 [Context/output safeguards](docs/context-and-output.md) ·
 [Update Center](docs/update-center.md) · [Plugins and migration](docs/user-plugins.md)
 
@@ -171,7 +169,7 @@ step, with candidate-side backups and no service restarts.
 
 ## Small PCs through powerful workstations
 
-The library contains **56 model profiles**, including 36 text suggestions, tiny Gemma candidates, TTS, ASR, vision, embeddings and video references, with original creator credit and reviewed source metadata. Read summaries, context limits, licenses and local-use notes inside the launcher or on our site before opening the original card. No catalog button downloads weights.
+The model library includes text models, small Gemma candidates, TTS, ASR, vision, embeddings and video references, with original creator credit and source metadata. Read summaries, context limits, licenses and local-use notes inside the launcher or on our site before opening the original card. No catalog button downloads weights.
 
 | Starting point | Models to investigate, not fit guarantees |
 | --- | --- |
@@ -183,23 +181,15 @@ Choose a quantization your backend explicitly supports. Weights, cache, vision f
 
 Audio, vision, embeddings and video use dedicated runtimes; cataloguing them does not enable generation in built-in text Chat. Gemma access/terms require separate review and acceptance. The site also has five clearly labeled research profiles. A server model appearing in an editorial profile is not a desktop compatibility claim or a bundled download. See [model licensing](MODEL-LICENSES.md).
 
-## Performance: our latest measured test
+## Benchmark archive
 
-On October 26, our **RTX 3060 12 GB, Ryzen 5 5500 and 32 GB RAM** ran
-**Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF, IQ1_M** with Strata 0.2.4 and engine
-0.1.48. A warm-engine, uncached warmup measured **17.4 decode tokens/s**. Six
-short identical requests with 37 cached input tokens measured **31.8–46.0 tokens/s**;
-the 46.0 run hit its 256-token output limit. The highest normally completed
-cached run measured **45.1 tokens/s**. These are individual Windows observations,
-not guaranteed speeds or a Linux benchmark.
+For the current Basalt run, including decode rates, first-token latency, and
+screenshots, see the [December benchmark](docs/launcher-workstation.md#measured-basalt-run).
 
-![Latest Qwen coding test on Windows: uncached warmup and six cached runs, including one truncated run](media/aibrainworx-coder-20261026.png)
-
-Temperature was 0 and reasoning was off. The comparison alternated light Activity
-monitoring off/on; it does not show that monitoring increased speed. Read the
-[full method and results](docs/validation/2026-10-26-activity.md),
-[machine-readable measurements](docs/benchmarks/2026-10-26-activity.json), and
-[earlier October 25 results](docs/benchmarks/2026-10-25-coding-speed.md).
+The October Strata tests used a different model and a single RTX 3060.
+[October 26 method and results](docs/validation/2026-10-26-activity.md) ·
+[October 26 measured data](docs/benchmarks/2026-10-26-activity.json) ·
+[October 25 coding speed report](docs/benchmarks/2026-10-25-coding-speed.md)
 
 ## Memory, privacy and moving folders
 
