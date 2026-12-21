@@ -21,6 +21,16 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 [Product overview](https://aibrainworx.com/qwen-38-coder-12gb-gpu-ryzen5-strata-codex-unreal/) · [OpenSourceCoder.com model library](https://opensourcecoder.com/models/) · [MIT license](LICENSE) · [Security](SECURITY.md)
 
+## What's New in v0.5.0-alpha.1 — Highlights
+
+Full release history: **[CHANGELOG.md](CHANGELOG.md)**
+
+- **NOCA Computer Agent + Live Windows Activity Overlay:** Model-agnostic desktop control on safe loopback HTTPS ports `8010/8011/8012` (DISARMED by default, zero Unreal/UEFN collision), Unreal & Blender MCP preconfiguration, durable `Pause / Stop / Resume / Start Fresh` controls, and a capture-excluded multi-monitor border/status/click-halo HUD (`app/noca_overlay.py`).
+- **Universal Telemetry & API Request Monitor:** Live Engine Monitor, Request Monitor, and OpenCode session telemetry across **all** local backends (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, `Compatible`) — no longer Basalt-only.
+- **Active Model Router + Universal `reasoning_effort` Guard:** Loopback `/active/v1/*` auto-follows whichever model is loaded in the top-left panel and transparently maps or strips unsupported effort levels (`medium → high` on Qwen4, etc.).
+- **8-Stream Parallel HF Downloader:** Resumable `.part`-staged parallel HTTP Range transfers with exact byte-size and **SHA-256 verification** across **178 verified models** and **43 curated GitHub AI repos**.
+- **`llama.cpp` Vision Projector Auto-Detect & Hardened Blender Bridge:** Automatic `mmproj*.gguf` inference with cached `mtmd.dll` check, live `/props` vision probing, and optional read-only Blender inspection bridge guarding.
+
 ## December launcher update — Fullscreen Web UI Workstation
 
 `Launch.cmd` (Windows) and `./launch.sh` (Linux) now open the loopback
