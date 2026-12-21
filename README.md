@@ -54,13 +54,11 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 [Detailed Web UI & Multi-GPU Workstation Guide](docs/web-ui-workstation.md) · [Linux Setup & Headless Guide](docs/linux.md) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
 
-## Built with Codex orchestration and local Qwen
+## Built by AiBrainWorX with Neon, Helium, and Astra
 
-AiBrainWorX directs the product. **Codex is our development orchestrator**: it plans changes, coordinates focused reviews, implements integrations, runs checks and prepares GitHub and website updates. The October 25 review session used **GPT-6.1 Sol with Ultra reasoning**, verified from its session configuration.
+AiBrainWorX directs the product. Development, architecture, testing, media production, and GitHub releases for **v0.5.0-alpha.1** were built collaboratively by **AiBrainWorX** with **Neon**, **Helium**, and **Astra**.
 
-Our **Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF, IQ1_M** also contributes local coding and review through Strata. Suggestions are checked against source and tests before being accepted. Codex development assistance is separate from local inference: measured token speeds come from Qwen, Strata and the test hardware. Codex is optional for people running the launcher.
-
-[Development workflow and responsibilities](docs/development-workflow.md) · [Fresh performance review](docs/reviews/2026-10-25-performance.md)
+Suggestions and integrations are verified against source, live hardware runs, and automated tests before shipping. AI development tooling is optional for anyone running the launcher.
 
 ## Installation & Quick Start (Windows & Linux)
 
@@ -76,7 +74,7 @@ The launcher is a **portable source package** — no registry registration, no f
 3. **Launch the Workstation:** Double-click **`Launch.cmd`**. It starts the loopback Web UI server on **`http://127.0.0.1:8085`** and opens your browser automatically.
 4. **Load Your First Model (or Download One Inside the Launcher):**
    - **Already have `.gguf` / `.basalt` files?** Click **`+ Add Model Folder`** right inside **Model & OpenCode Control** (or in **`Settings`**), pick your model in the **Quick Load Local Model** dropdown, and click **`Load & Start`**. A live loading progress bar tracks elapsed time, VRAM allocation, and engine startup logs until ready.
-   - **Need a model or engine?** Click **`Download Models`** (or **`Model Lab`**) → toggle **`Fits My Rig`** to see models matched to your detected GPU VRAM, click any model to inspect its exact quantizations (**`★ BEST FIT`** highlighted) and download with `.part` staging + SHA-256 verification, then click **`Load & Start`** — or switch to **`GitHub Repos (42)`** / **`+ URL`** to clone any open-source engine or paste any Hugging Face / GitHub URL directly.
+   - **Need a model or engine?** Click **`Download Models`** (or **`Model Lab`**) → toggle **`Fits My Rig`** to see models matched to your detected GPU VRAM, click any model to inspect its exact quantizations (**`★ BEST FIT`** highlighted) and download with **8-stream parallel HTTP Range**, `.part` staging, zero-loss resume, and **SHA-256 verification**, then click **`Load & Start`** — or switch to **`GitHub Repos (43)`** / **`+ URL`** to clone any open-source engine or paste any Hugging Face / GitHub URL directly.
 
 > Need troubleshooting, manual `winget` commands, or recovery steps? See [First-Time Windows Setup & Recovery](docs/first-run.md).
 
@@ -118,7 +116,7 @@ Full Linux instructions, NVIDIA/AMD/Intel GPU detection notes, and CLI commands 
 
 - **`Vibe Code`:** Start/stop your managed model, code inside the embedded dark workspace, and watch live per-GPU, engine, and local/cloud session telemetry.
 - **`Benchmark`:** Run any of the **6 deterministic local suites** (`GSM8K-Mini`, `MMLU-Pro-Mini`, `MATH / AIME-Mini`, `IFEval-Mini`, `Needle-in-a-Haystack`, `Throughput & TTFT Stress Bench`) on your own hardware and compare models in your private leaderboard.
-- **`Settings`:** Add or remove local model folders (`ModelRoots`), edit default engine & H3 paths, manage Profiles & Prompt Presets, run read-only **Update Center** checks, read all **13 bundled Skills**, and use **SQLite Project Memory**, **Diagnostics**, **Plugins**, and **Local LoRA Preflight**.
+- **`Settings`:** Add or remove local model folders (`ModelRoots`), edit default engine & H3 paths, manage Profiles & Prompt Presets, run read-only **Update Center** checks, read all **15 bundled & reference Skills** (including **`awx-noca-computer-agent`** and **`awx-showcase-video`**), configure **NOCA Computer Agent** (Windows Activity Overlay + Unreal/Blender MCPs), and use **SQLite Project Memory**, **Diagnostics**, **Plugins**, and **Local LoRA Preflight**.
 
 If an installation fails on Windows, read the last message, fix that prerequisite and rerun `Setup.cmd`. Existing downloads are retained. [Detailed Windows setup & common errors](docs/first-run.md).
 
@@ -177,7 +175,7 @@ The context field describes the backend configuration; it does not resize its ca
 | --- | --- | --- |
 | Strata | `http://127.0.0.1:8081/v1` | Start/stop the selected installed configuration |
 | Basalt (Ampere 1M) | `http://127.0.0.1:8083/v1` | Start/stop managed `.basalt` server (`q4_0`/`int8` KV, peer dual-GPU, optional `--vision dynamic`) |
-| llama.cpp (managed) | `http://127.0.0.1:8080/v1` | Start/stop managed `llama-server.exe` + `.gguf` weights (`q8_0`/`q4_0`/`f16` KV) |
+| llama.cpp (managed) | `http://127.0.0.1:8080/v1` | Start/stop managed `llama-server.exe` + `.gguf` weights (`q8_0`/`q4_0`/`f16` KV, `--metrics`, auto `mmproj` detection) |
 | Ollama | `http://127.0.0.1:11434/v1` | Start and load in Ollama |
 | LM Studio | `http://127.0.0.1:1234/v1` | Start and load in LM Studio |
 | Compatible API / llama-swap | `http://127.0.0.1:8080/v1` | Start and configure separately |
@@ -234,7 +232,7 @@ This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `L
 
 ## Small PCs through powerful workstations
 
-The model library now contains **130 verified model profiles** (including **68 permissive text/coding/multimodal suggestions**), small Gemma 4 candidates, TTS, ASR, vision, OCR, embeddings, video (`MiniMax H3`, `LTX-2.5`, `Wan 2.2`), and frontier research references — updated December 2026 with Hugging Face–verified revisions and cached company/org logo thumbnails in the Web UI. Read summaries, context limits, licenses and local-use notes inside the launcher before opening the original card. No catalog button downloads weights.
+The model library now contains **178 verified model profiles** and **43 curated GitHub AI repositories** (including small Gemma 4 candidates, Qwen4, Muse-Glimmer-1.5, TTS, ASR, vision, OCR, embeddings, video `MiniMax H3` / `LTX-2.5` / `Wan 2.2`, and frontier research references) — updated December 2026 with Hugging Face–verified revisions, cached owner logos, **8-stream parallel HTTP Range downloads**, SHA-256 verification, and hardware-fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`, `★ BEST FIT`). Read summaries, context limits, licenses and local-use notes inside the launcher before choosing a download. Nothing downloads or clones automatically without your click.
 
 | Starting point | Models to investigate, not fit guarantees |
 | --- | --- |
@@ -247,6 +245,19 @@ Choose a quantization your backend explicitly supports. Weights, cache, vision f
 Audio, vision, embeddings and video use dedicated runtimes; cataloguing them does not enable generation in built-in text Chat. Gemma access/terms require separate review and acceptance. The site also has five clearly labeled research profiles. A server model appearing in an editorial profile is not a desktop compatibility claim or a bundled download. See [model licensing](MODEL-LICENSES.md).
 
 ## Performance & Reference Local Workstation
+
+### December 20, 2026 — Live Benchmark Arena Leaderboard (Our Dual RTX 3060 Test Bench)
+
+Measured directly inside the launcher's **Live Benchmark Arena** (`app/live_benchmark.py`) on our test rig (`2× NVIDIA GeForce RTX 3060 12 GB / 24 GB VRAM`, Intel Core i7-7800X, 32 GB RAM, Windows 11 Pro). *These numbers are from our own test bench — download the launcher and run your own tests on your hardware.*
+
+| Model | Backend | Suite | Score | Avg Decode | Avg TTFT | Elapsed |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP` | Basalt `0.7.2` | **GSM8K-Mini** (Math) | **100% (6/6)** | **119.2 tok/s** | `0.47 s` | `11.7 s` |
+| `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP` | Basalt `0.7.2` | **MMLU-Pro-Mini** (STEM/CS) | **100% (6/6)** | **108.9 tok/s** | `0.45 s` | `14.2 s` |
+| `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP` | Basalt `0.7.2` | **Needle-in-a-Haystack** | **100% (3/3)** | **101.8 tok/s** | `5.66 s` | `17.8 s` |
+| `Qwen4-35B-A3B-Heretic-Q4_K_S-MTP` | Basalt `0.7.2` | **Needle-in-a-Haystack** (deep) | **100% (3/3)** | **59.2 tok/s** | `64.75 s` | `195.7 s` |
+| `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` | `llama.cpp` | **GSM8K-Mini** (Math) | **100% (6/6)** | **58.9 tok/s** | `0.45 s` | `21.0 s` |
+| `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` | `llama.cpp` | **MMLU-Pro-Mini** (STEM/CS) | **83.3% (5/6)** | **59.1 tok/s** | `0.46 s` | `24.4 s` |
 
 ### December 19, 2026 — Dual RTX 3060 24 GB + Basalt 0.7.2 + Qwen4-35B-A3B
 - **Hardware:** 2x **NVIDIA GeForce RTX 3060 (12 GB each / 24 GB VRAM)**, Intel Core i7-7800X (6C/12T), 32 GB RAM, Windows 11 Pro.
@@ -302,7 +313,7 @@ powershell -NoProfile -File Tests/Check-WorkflowCatalog.ps1
 python Tests/check_public_files.py
 ```
 
-Routing, credentials, discovery, streaming, memory, update handling, Linux lifecycle, universal GPU probes, and client preparation have local automated contract tests (`174` Python tests + PowerShell suites). A blank Windows 11 Sandbox Quick Start bootstrap (signed `python.org` Python 3.12 install → `Setup.cmd` → `Launch.cmd` Web UI) has been verified end to end. Live Ollama, LM Studio, physical Linux/AMD/Intel GPU, and live Unreal/Blender runs remain separate user-side tests. This remains an alpha source package.
+Routing, credentials, discovery, streaming, memory, update handling, Linux lifecycle, universal GPU probes, universal telemetry & `reasoning_effort` mapping, NOCA agent/overlay lifecycle, and client preparation have local automated contract tests (**`193` Python tests + `10/10` PowerShell suites**). A blank Windows 11 Sandbox Quick Start bootstrap (signed `python.org` Python 3.12 install → `Setup.cmd` → `Launch.cmd` Web UI) has been verified end to end. Live Ollama, LM Studio, physical Linux/AMD/Intel GPU, and live Unreal/Blender runs remain separate user-side tests. This remains an alpha source package.
 
 The Windows prerequisite regression check executes local fixture programs for the Store alias, invalid/old/32-bit interpreters, Python launcher selectors, paths with spaces, probe timeouts, per-user discovery and successful/failed/declined installation flows. These simulate first-run failures without downloading or installing packages. Real installed-tool checks are also run; this does not claim a complete fresh-PC model download and installation.
 
