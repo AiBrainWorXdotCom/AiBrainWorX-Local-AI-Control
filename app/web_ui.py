@@ -292,6 +292,8 @@ def _quick_local_models(config: dict) -> dict:
                 'contextWindow': int(m.get('contextWindow') or (1048576 if bk == 'basalt' else 65536)),
                 'kvMode': m.get('kvMode') or ('q4_0' if bk == 'basalt' else 'q8_0'),
                 'sizeGb': size_gb,
+                'vision': bool(m.get('vision')),
+                'projectorPath': m.get('projectorPath', ''),
                 'hasExecutable': True if bk == 'strata' else bool(exe and Path(exe).is_file()),
             })
     roots = [str(r) for r in (config.get('ModelRoots') or []) if isinstance(r, str) and r.strip()]
@@ -390,6 +392,9 @@ def _quick_load_model(cfg_path: str, body: dict, web_port: int | None = None) ->
     st = core.ensure_state(config)
     active = json.loads(json.dumps(core.get_profile(st)))
     pm = active.setdefault('model', {})
+    if bk != pm.get('backend') or body.get('modelPath') != pm.get('modelPath'):
+        pm['projectorPath'] = backends.vision_projector(body.get('modelPath'), exe) if bk == 'llamacpp' else ''
+        pm['vision'] = bool(pm['projectorPath'])
     pm['backend'] = bk
     pm['baseUrl'] = str(body.get('baseUrl') or backends.DEFAULT_URLS[bk]).strip()
     pm['modelId'] = str(body.get('modelId') or '').strip() or 'local-model'
@@ -1381,6 +1386,12 @@ def make_handler(config_path: str):
                     ))
                     return
 
+                if path in ('/api/noca/stop', '/api/noca/pause', '/api/noca/resume', '/api/noca/restart'):
+                    active = core.get_profile(core.ensure_state(config))
+                    self._send_json(noca_integration.control_task(
+                        config, active, str(body.get('taskId') or ''), path.rsplit('/', 1)[1]))
+                    return
+
                 if path == '/api/noca/respond':
                     self._send_json(noca_integration.respond_task(
                         config,
@@ -1488,6 +1499,11 @@ def main():
         raise SystemExit('Port must be between 1 and 65535.')
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(args.config))
     server.daemon_threads = True
+    if os.name == 'nt':
+        subprocess.Popen(
+            [sys.executable, str(APP_DIR / 'noca_overlay.py'), str(Path(args.config).resolve()), str(os.getpid())],
+            stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
     print(f'AiBrainWorX Web UI listening on http://127.0.0.1:{args.port}', flush=True)
     try:
         server.serve_forever()

@@ -74,6 +74,16 @@ class PlatformTraining(unittest.TestCase):
    t=threading.Thread(target=server.handle_request);t.start();r=android.devices(server.server_address[1]);t.join(3)
   self.assertEqual(requests,[b'host:devices-l']);self.assertEqual(r['devices'][0]['model'],'Pixel_7');self.assertNotIn('private-serial',json.dumps(r))
 
+ def test_blender_discovery_requires_live_inspection_addon(self):
+  request={'method':'tools/list'}
+  with patch.object(blender,'execute',side_effect=ConnectionRefusedError()):
+   self.assertEqual(blender.handle(request),{'tools':[]})
+  with patch.object(blender,'execute',return_value={'service':'other'}):
+   self.assertEqual(blender.handle(request),{'tools':[]})
+  with patch.object(blender,'execute',return_value={'read_only':True}) as probe:
+   self.assertEqual(blender.handle(request),{'tools':blender.TOOLS})
+   probe.assert_called_once_with('blender_project_status',{},timeout=1)
+
  def test_blender_only_exposes_inspection(self):
   self.assertEqual(len(blender.TOOLS),4)
   with self.assertRaises(ValueError):blender.validate('execute_python',{'code':'anything'})

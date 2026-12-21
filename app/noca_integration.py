@@ -24,6 +24,8 @@ import re
 import secrets
 import shutil
 import socket
+import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import threading
@@ -611,7 +613,7 @@ def emergency_stop(config: dict) -> dict:
         t_items = list(_TASK_PROCS.items())
         _TASK_PROCS.clear()
         for tid, tinfo in _ACTIVE_TASKS.items():
-            if tinfo.get('status') in ('queued', 'running', 'waiting_approval'):
+            if tinfo.get('status') in _BUSY or tinfo.get('status') == 'waiting_approval':
                 tinfo['status'] = 'stopped'
                 tinfo['detail'] = 'Stopped immediately via Emergency Stop.'
                 tinfo['finishedAt'] = time.time()
@@ -645,7 +647,76 @@ def _agent_cmd(exes: dict, config: dict) -> list[str]:
     )
 
 
-def run_task(
+_SUBMIT_LOCK = threading.Lock()
+_BUSY = {'queued', 'planning', 'running', 'pausing', 'stopping'}
+
+
+def _task_view(config: dict) -> list[dict]:
+    """Merge live launcher jobs with NOCA's durable task and approval state."""
+    rows = {row['id']: row for row in list_tasks()}
+    db_path = _state_dir(config) / 'agent-state' / 'tasks.sqlite3'
+    if db_path.is_file():
+        with closing(sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+            has_events = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone()
+            records = db.execute("""
+                SELECT id, query, status, owner, mode FROM tasks
+                WHERE id GLOB 'awx-*'
+                ORDER BY owner IS NOT NULL DESC, rowid DESC LIMIT 20
+            """)
+            for tid, query, status, owner, mode in records:
+                if tid not in rows:
+                    preset = 'auto'
+                    for key, settings in APP_PRESETS.items():
+                        prefix = settings['hint'] + '\n\nUSER GOAL: '
+                        if settings['hint'] and query.startswith(prefix):
+                            preset = key
+                            query = query[len(prefix):]
+                            break
+                    rows[tid] = dict(id=tid, goal=query, appPreset=preset, mode=mode,
+                                     triggeredBy='NOCA', startedAt=0)
+                row = rows[tid]
+                if row.get('status') in _BUSY:
+                    continue
+                if has_events and status in ('paused', 'awaiting_input'):
+                    saved = db.execute("""
+                        SELECT json_extract(payload,'$.checkpoint.approve_tools')
+                        FROM events WHERE task_id=? AND kind='progress'
+                        AND json_type(payload,'$.checkpoint.approve_tools') IN ('true','false')
+                        ORDER BY seq DESC LIMIT 1
+                    """, (tid,)).fetchone()
+                    if saved:
+                        row['requireApproval'] = not bool(saved[0])
+                if owner and status in ('running', 'planning'):
+                    status = 'running'
+                if row.get('status') != status:
+                    row.update(status=status, detail=f'Task {status}.')
+                row['pendingRequest'] = None
+                if status == 'awaiting_input':
+                    pending = db.execute("""
+                        SELECT id, payload FROM requests WHERE task_id=? AND kind='input'
+                        AND status='pending' ORDER BY rowid LIMIT 1
+                    """, (tid,)).fetchone()
+                    if pending:
+                        row['pendingRequest'] = dict(json.loads(pending[1]), request_id=pending[0])
+                    else:
+                        row['canResume'] = True
+                elif status == 'paused':
+                    row['canResume'] = True
+    return sorted(rows.values(), key=lambda row: row['status'] not in _BUSY)[:20]
+
+
+def _require_idle(config):
+    if any(row['status'] in _BUSY for row in _task_view(config)):
+        raise RuntimeError('NOCA is busy. Stop the current task or wait for it to finish.')
+
+
+def run_task(config, profile, **options):
+    with _SUBMIT_LOCK:
+        _require_idle(config)
+        return _start_task(config, profile, **options)
+
+
+def _start_task(
     config: dict,
     profile: dict,
     *,
@@ -654,6 +725,7 @@ def run_task(
     mode: str = 'sequential',
     require_approval: bool | None = None,
     triggered_by: str = 'user',
+    resume_id: str = '',
 ) -> dict:
     """Launch an approval-gated NOCA task wired to the launcher's active local model."""
     clean_goal = str(goal or '').strip()
@@ -669,6 +741,10 @@ def run_task(
             'AiBrainWorX Model Launcher and click "Arm Desktop Control" before running tasks.'
         )
 
+    if app_preset == 'desktop' and not (cstate.get('visionModel') and cstate.get('visionBaseUrl')):
+        model = backends.normalize(profile['model'], config, validate_file=False)
+        if model['backend'] == 'llamacpp' and backends.live_vision(model) is False:
+            raise ValueError('Image input is disabled. Enable Vision and restart llama.cpp with a matching projector.')
     preset_key = app_preset if app_preset in APP_PRESETS else 'auto'
     preset_hint = APP_PRESETS[preset_key]['hint']
     full_query = f'{preset_hint}\n\nUSER GOAL: {clean_goal}' if preset_hint else clean_goal
@@ -680,17 +756,17 @@ def run_task(
     exes = find_noca_executables(config, noca_root)
     base_cmd = _agent_cmd(exes, config)
 
-    task_id = 'awx-' + uuid.uuid4().hex[:10]
+    task_id = resume_id or 'awx-' + uuid.uuid4().hex[:10]
     cmd = [
         *base_cmd,
         '--config', synced['tomlPath'],
         '--mcp-registry', synced['mcpRegistryPath'],
-        'run',
+        'resume' if resume_id else 'run',
         '--task-id', task_id,
-        '--query', full_query,
-        '--mode', run_mode,
     ]
-    if not need_approval:
+    if not resume_id:
+        cmd.extend(['--query', full_query, '--mode', run_mode])
+    if not resume_id and not need_approval:
         cmd.append('--approve-tools')
 
     env = dict(os.environ)
@@ -738,7 +814,12 @@ def run_task(
             )
             with _LOCK:
                 _TASK_PROCS[task_id] = proc
-            out, err = proc.communicate(timeout=2400)
+            try:
+                out, err = proc.communicate(timeout=2400)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
             parsed = None
             for line in reversed((out or '').splitlines()):
                 line = line.strip()
@@ -764,6 +845,8 @@ def run_task(
                     if isinstance(parsed, dict) and isinstance(parsed.get('error'), dict):
                         msg = str(parsed['error'].get('message') or '')
                     msg = msg or (err or out or f'noca-agent exited with status {proc.returncode}').strip()[-400:]
+                    if msg == 'runner_active':
+                        msg = 'Another NOCA task is running. Stop it or wait for it to finish.'
                     record['status'] = 'error'
                     record['detail'] = msg
                     record['output'] = (out or err or '')[-3000:]
@@ -780,12 +863,51 @@ def run_task(
     return dict(record)
 
 
+def control_task(config, profile, task_id, action):
+    with _SUBMIT_LOCK:
+        row = next((r for r in _task_view(config) if r['id'] == task_id), None)
+        if not row:
+            raise ValueError('NOCA task no longer available.')
+        if action == 'resume' and row.get('canResume'):
+            _require_idle(config)
+            return _start_task(config, profile, goal=row['goal'], resume_id=task_id,
+                               app_preset=row.get('appPreset', 'auto'), require_approval=row.get('requireApproval', True),
+                               triggered_by=row.get('triggeredBy', 'user'))
+        if action == 'restart' and row['status'] in ('stopped', 'paused', 'awaiting_input'):
+            _require_idle(config)
+            return _start_task(config, profile, goal=row['goal'], mode=row['mode'],
+                               app_preset=row['appPreset'], triggered_by='user',
+                               require_approval=True if row.get('triggeredBy') == 'llm-mcp' else
+                               bool(_read_control_state(config).get('requireApproval', True)))
+        if action not in ('pause', 'stop') or row['status'] not in ('planning', 'running'):
+            raise ValueError('Task state changed. Refresh NOCA status.')
+        exes = find_noca_executables(config, find_noca_root(config))
+        cmd = [*_agent_cmd(exes, config), '--config', str(_state_dir(config) / 'noca-agent.toml'),
+               action, '--task-id', task_id]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if proc.returncode:
+            raise RuntimeError(f'NOCA could not {action} this task. Refresh its status and retry.')
+        with _LOCK:
+            task = _ACTIVE_TASKS.get(task_id)
+            if task and task['status'] in _BUSY:
+                task.update(status='pausing' if action == 'pause' else 'stopping',
+                            detail=f'{action.title()} requested. Waiting for NOCA to finish the current step.')
+        return {'ok': True}
+
+
 def respond_task(config: dict, task_id: str, request_id: str, *, decision: str = '', answer: str = '') -> dict:
     """Approve/deny a pending NOCA tool action or answer a clarifying question."""
     tid = str(task_id or '').strip()
     rid = str(request_id or '').strip()
     if not tid or not rid:
         raise ValueError('taskId and requestId are required.')
+    if not _read_control_state(config).get('armed'):
+        raise RuntimeError('Arm NOCA before responding to a task.')
+    row = next((r for r in _task_view(config) if r['id'] == tid), None)
+    pending = (row or {}).get('pendingRequest') or {}
+    if pending.get('request_id') != rid:
+        raise ValueError('This approval is no longer pending.')
     noca_root = find_noca_root(config)
     exes = find_noca_executables(config, noca_root)
     base_cmd = _agent_cmd(exes, config)
@@ -891,7 +1013,10 @@ def inspect(config: dict, profile: dict) -> dict:
     toml_exists = (sd / 'noca-agent.toml').is_file()
     yaml_exists = (sd / 'mcp-servers.yaml').is_file()
 
-    model_vision = bool(selected.get('vision')) or bool(cstate.get('visionModel'))
+    override = bool(cstate.get('visionModel') and cstate.get('visionBaseUrl'))
+    model_vision = bool(selected.get('vision')) or override
+    if selected['backend'] == 'llamacpp' and not override:
+        model_vision = backends.live_vision(selected) is True
     ue_mcps = [k for k, v in creative_mcps.items() if v.get('category') == 'unreal']
     bl_mcps = [k for k, v in creative_mcps.items() if v.get('category') == 'blender']
 
@@ -930,5 +1055,5 @@ def inspect(config: dict, profile: dict) -> dict:
         ],
         'unrealReady': len(ue_mcps) > 0,
         'blenderReady': len(bl_mcps) > 0,
-        'tasks': list_tasks(),
+        'tasks': _task_view(config),
     }

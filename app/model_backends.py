@@ -239,6 +239,60 @@ def normalize(value, config, validate_file=True):
     return model
 
 
+_MTMD_SUPPORT_CACHE: dict[tuple[str, int, int], bool] = {}
+
+
+def _mtmd_supports_muse_glimmer_15(runtime: Path) -> bool:
+    if not runtime.is_file():
+        return False
+    try:
+        st = runtime.stat()
+    except OSError:
+        return False
+    key = (str(runtime), st.st_mtime_ns, st.st_size)
+    cached = _MTMD_SUPPORT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        supported = b'muse-glimmer-1.5' in runtime.read_bytes()
+    except OSError:
+        supported = False
+    _MTMD_SUPPORT_CACHE[key] = supported
+    return supported
+
+
+def vision_projector(weights, executable=''):
+    """Only infer a projector in a dedicated model folder or its quant subfolder."""
+    if not weights:
+        return ''
+    path = Path(weights)
+    for folder in (path.parent, path.parent.parent):
+        if folder != path.parent and not re.fullmatch(r'(?:UD-)?I?Q[0-9].*', path.parent.name, re.I):
+            break
+        candidates = [p for p in folder.glob('mmproj*.gguf') if p.is_file()]
+        if not candidates:
+            continue
+        if len(candidates) != 1 or not path.stem.lower().startswith(folder.name.lower().removesuffix('-gguf')):
+            return ''
+        if 'muse-glimmer-1.5' in path.name.lower():
+            runtime = Path(executable).parent / 'mtmd.dll'
+            if not _mtmd_supports_muse_glimmer_15(runtime):
+                return ''
+        return str(candidates[0])
+    return ''
+
+
+def live_vision(model):
+    try:
+        props = get_json(model, '/props', timeout=1)
+        modalities = props.get('modalities') if isinstance(props, dict) else None
+        if isinstance(modalities, dict) and isinstance(modalities.get('vision'), bool):
+            return modalities['vision']
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def launch_spec(config, raw_model, validate_files=True):
     """Build a validated loopback-only launch command for managed Basalt or llama.cpp models."""
     model = normalize(raw_model, config, validate_file=validate_files)
@@ -299,6 +353,13 @@ def launch_spec(config, raw_model, validate_files=True):
             '--jinja',
             '--metrics',
         ]
+        if model['vision']:
+            projector = _optional_file(model.get('projectorPath'), {'.gguf'}, 'vision projector', validate_files)
+            projector = projector or vision_projector(weights, exe)
+            if not projector and validate_files:
+                raise ValueError('Choose a matching mmproj GGUF in Model Lab or disable Vision.')
+            if projector:
+                args += ['--mmproj', projector]
         if model['tensorSplit']:
             args += ['--tensor-split', model['tensorSplit']]
     cwd = str(Path(exe).parent) if exe else ''
@@ -430,6 +491,9 @@ def _scan_local_weights(config, request, backend, url):
                 vision=False, reasoningEffort='',
                 executablePath=default_exe, modelPath=str(weight), kvMode=default_kv,
             )
+            if backend == 'llamacpp':
+                item['projectorPath'] = vision_projector(weight, default_exe)
+                item['vision'] = bool(item['projectorPath'])
             if backend == 'basalt':
                 item['gpuMode'] = request.get('gpuMode', 'peer')
                 item['gpuDevice'] = int(request.get('gpuDevice', 0))
@@ -492,6 +556,10 @@ def discover(config, request):
                 item['kvMode'] = request.get('kvMode', 'q4_0')
                 item['gpuMode'] = request.get('gpuMode', 'peer')
             elif backend == 'llamacpp':
+                if len(entries) == 1:
+                    detected = live_vision(model)
+                    if detected is not None:
+                        item['vision'] = detected
                 item['executablePath'] = request.get('executablePath', '') or config.get('LlamaServerExecutable', '')
                 item['modelPath'] = request.get('modelPath', '') or config.get('LlamaModelPath', '')
                 item['kvMode'] = request.get('kvMode', 'q8_0')

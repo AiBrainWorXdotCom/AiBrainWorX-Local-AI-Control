@@ -1867,6 +1867,9 @@ function _buildNocaContentHtml(d, isModal=false) {
   const am = d.activeModel || {};
   const mcps = d.preconfiguredMcps || [];
   const tasks = d.tasks || [];
+  const activeTask = tasks.find(t => ['queued','planning','running','pausing','stopping'].includes(t.status));
+  const busy = !!activeTask || S.nocaSubmitting || S.nocaSavingApproval;
+  const canStartFresh = t => ['stopped', 'paused', 'awaiting_input'].includes(t.status) && t.triggeredBy !== 'llm-mcp';
   const presets = d.appPresets || { unreal: 'Unreal Engine (UE 5 + UEFN)', blender: 'Blender 3D Studio', desktop: 'Desktop & Browser', auto: 'Auto / General Desktop' };
   const pKey = S.nocaPreset || d.defaultAppPreset || 'unreal';
 
@@ -1884,7 +1887,9 @@ function _buildNocaContentHtml(d, isModal=false) {
       </div>
       <div class="mono" style="font-size:11.5px;color:${armed ? 'var(--amber)' : 'var(--muted)'};">
         ${armed
-          ? 'Armed: You or your active LLM (via noca-local MCP) can request desktop clicks/actions. Step approval is ' + (d.requireApproval ? 'ON.' : 'OFF.')
+          ? (activeTask
+              ? 'Current task · ' + (activeTask.requireApproval === false ? 'Automatic actions enabled' : activeTask.requireApproval === true ? 'Step approval required' : 'Using saved approval settings')
+              : 'Desktop control armed. MCP tasks require step approval.')
           : 'Safe mode: NOCA cannot click or type until you click "Arm Desktop Control". Native controller starts in ~2s with zero VM required.'}
       </div>
     </div>
@@ -1943,17 +1948,21 @@ function _buildNocaContentHtml(d, isModal=false) {
     <div class="sub-card" style="margin-bottom:8px;">
       <div class="row between" style="margin-bottom:5px;gap:6px;">
         <span class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;">RUN COMPUTER-USE TASK</span>
-        <select data-noca-preset="1" style="width:225px;padding:4px 7px;font-size:11.5px;">
+        <select data-noca-preset="1" ${busy ? "disabled" : ""} style="width:225px;padding:4px 7px;font-size:11.5px;">
           ${Object.entries(presets).map(([k, lbl]) => `<option value="${esc(k)}" ${k === pKey ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
         </select>
       </div>
-      <textarea data-noca-goal="1" rows="${isModal ? 3 : 2}" placeholder="Example (Unreal): Open World Settings and verify lighting / Post Process Volume&#10;Example (Blender): Switch viewport to Rendered shading and inspect active camera">${esc(S.nocaGoal)}</textarea>
+      <textarea data-noca-goal="1" ${busy ? "disabled" : ""} rows="${isModal ? 3 : 2}" placeholder="Example (Unreal): Open World Settings and verify lighting / Post Process Volume&#10;Example (Blender): Switch viewport to Rendered shading and inspect active camera">${esc(S.nocaGoal)}</textarea>
       <div class="row between" style="margin-top:6px;">
         <label class="row mono" style="font-size:11.5px;gap:5px;">
-          <input type="checkbox" data-noca-reqapp="1" style="width:auto;" ${d.requireApproval ? 'checked' : ''}>
-          Require step approval before clicking (Recommended)
+          <input type="checkbox" data-noca-reqapp="1" ${busy ? "disabled" : ""} style="width:auto;" ${d.requireApproval ? 'checked' : ''}>
+          Require step approval for new tasks
         </label>
-        <button class="hud-btn primary" data-noca-run="1" ${!armed ? 'disabled title="Arm Desktop Control above first"' : ''}>Run NOCA Task</button>
+        <button class="hud-btn primary" data-noca-run="1" ${busy ? "disabled" : ""} ${!armed ? 'disabled title="Arm Desktop Control above first"' : ''}>${busy ? 'Task in progress' : 'Run NOCA Task'}</button>
+        ${activeTask && ['running','planning'].includes(activeTask.status) ? `
+          <button class="hud-btn primary" data-noca-action="pause" data-task="${esc(activeTask.id)}">Pause Task</button>
+          <button class="hud-btn danger" data-noca-action="stop" data-task="${esc(activeTask.id)}">Stop Task</button>
+        ` : ''}
       </div>
     </div>
 
@@ -1968,12 +1977,18 @@ function _buildNocaContentHtml(d, isModal=false) {
             </div>
             <div class="mono muted" style="font-size:11px;">${esc(t.modelId || '')} · ${esc(t.appPreset || '')} · via ${esc(t.triggeredBy || 'user')}</div>
             <div class="mono" style="font-size:11.5px;margin-top:3px;color:var(--text);word-break:break-word;">${esc(t.detail || '')}</div>
+            ${canStartFresh(t) ? `<button class="hud-btn primary" data-noca-action="restart" data-task="${esc(t.id)}" ${busy || !armed ? 'disabled' : ''}>${d.requireApproval === false ? 'Start Fresh · Automatic' : 'Start Fresh · Step Approval'}</button>` : ''}
+            ${t.canResume ? `<div class="mono muted">Resume uses ${t.requireApproval === true ? 'step approval' : t.requireApproval === false ? 'automatic actions' : 'the saved policy'}. The checkbox applies to new runs.</div><button class="hud-btn" data-noca-action="resume" data-task="${esc(t.id)}" ${busy || !armed ? 'disabled' : ''}>Resume Task</button>` : ''}
             ${t.pendingRequest && t.pendingRequest.request_id ? `
+              <details ${!busy && t === tasks[0] ? 'open' : ''}><summary>Saved task · ${t.pendingRequest.approvals?.length ? 'Step approval' : 'Question'}</summary>
               <div class="row" style="margin-top:6px;gap:6px;">
-                <span class="mono" style="font-size:11.5px;color:var(--amber);">Approval needed: ${esc(t.pendingRequest.summary || t.pendingRequest.request_id)}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--amber);">${esc(t.pendingRequest.question || t.pendingRequest.summary || t.pendingRequest.request_id)}</span>
+                ${(t.pendingRequest.approvals || []).map(a => `<div style="width:100%;overflow-wrap:anywhere">${esc(a.tool)} ${esc(JSON.stringify(a.args))}</div>`).join('')}
+                ${t.pendingRequest.approvals?.length ? `
                 <button class="hud-btn primary" data-noca-approve="${esc(t.id)}" data-noca-req="${esc(t.pendingRequest.request_id)}">Approve</button>
                 <button class="hud-btn danger" data-noca-deny="${esc(t.id)}" data-noca-req="${esc(t.pendingRequest.request_id)}">Deny</button>
-              </div>
+                ` : `<button class="hud-btn" data-noca-action="respond" data-task="${esc(t.id)}" data-request="${esc(t.pendingRequest.request_id)}">Answer</button>`}
+              </div></details>
             ` : ''}
           </div>
         `).join('')}
@@ -2056,23 +2071,65 @@ function _bindNocaEvents(container, isModal=false) {
   if (goalTa) goalTa.addEventListener('input', (e) => { S.nocaGoal = e.target.value; });
   const reqAppChk = container.querySelector('[data-noca-reqapp]');
   if (reqAppChk) reqAppChk.addEventListener('change', async (e) => {
-    try { await api('/api/noca/arm', 'POST', { armed: !!(S.nocaData && S.nocaData.armed), requireApproval: e.target.checked }); await pollNocaStatus(true); }
-    catch (err) { toast(err.message, 'err'); }
+    S.nocaSavingApproval = true;
+    e.target.disabled = true;
+    try { await api('/api/noca/arm', 'POST', { armed: !!S.nocaData?.armed, requireApproval: e.target.checked }); }
+    catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'err'); }
+    finally { S.nocaSavingApproval = false; e.target.disabled = false; await pollNocaStatus(true); }
   });
   const runBtn = container.querySelector('[data-noca-run]');
   if (runBtn) runBtn.addEventListener('click', async () => {
     const goal = (S.nocaGoal || '').trim();
     if (!goal) { toast('Enter a task goal first.', 'err'); return; }
     try {
+      if (S.nocaSubmitting || S.nocaSavingApproval) return;
+      S.nocaSubmitting = true;
+      runBtn.disabled = true;
       const r = await api('/api/noca/run', 'POST', {
         goal,
-        appPreset: S.nocaPreset || 'unreal',
+        appPreset: presetSel?.value || S.nocaPreset || 'auto',
         mode: 'sequential',
         requireApproval: reqAppChk ? reqAppChk.checked : true,
       });
       toast(`NOCA task started on ${r.modelId}!`);
-      await pollNocaStatus(true);
     } catch (e) { toast(e.message, 'err'); }
+    finally {
+      S.nocaSubmitting = false;
+      await pollNocaStatus(true);
+    }
+  });
+
+  container.querySelectorAll('[data-noca-action]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const action = button.dataset.nocaAction;
+      const body = { taskId: button.dataset.task };
+      if (action === 'stop' && !window.confirm('Stop permanently? Choose Cancel and then Pause Task to resume later.')) return;
+      if (action === 'restart') {
+        const previous = S.nocaData?.tasks?.find(t => t.id === body.taskId && ['stopped', 'paused', 'awaiting_input'].includes(t.status));
+        if (!previous || S.nocaSavingApproval || S.nocaSubmitting) return;
+        const requireApproval = reqAppChk?.checked !== false || previous.triggeredBy === 'llm-mcp';
+        const policy = requireApproval ? 'Step approval will be required.' : 'This will allow automatic desktop actions without step approval.';
+        if (!window.confirm('Start a new task with the same goal? Previous actions may repeat. ' + policy)) return;
+        button.disabled = true;
+        try {
+          await api('/api/noca/run', 'POST', {
+            appPreset: previous.appPreset || 'auto', goal: previous.goal,
+            mode: previous.mode || 'sequential', requireApproval,
+          });
+        } catch (e) { toast(e.message, 'err'); }
+        finally { await pollNocaStatus(true); }
+        return;
+      }
+      if (action === 'respond') {
+        body.requestId = button.dataset.request;
+        body.answer = window.prompt('Answer the pending NOCA question');
+        if (!body.answer?.trim()) return;
+      }
+      button.disabled = true;
+      try { await api('/api/noca/' + action, 'POST', body); }
+      catch (e) { toast(e.message, 'err'); }
+      finally { await pollNocaStatus(true); }
+    });
   });
 
   container.querySelectorAll('[data-noca-approve]').forEach(b => b.addEventListener('click', async () => {
@@ -2215,6 +2272,9 @@ async function renderModelsCfgPanel() {
       </label>
     </div>
     <div class="fgrid">
+      <label class="f"><span>llama.cpp vision projector</span>
+        <input id="mcProjector" placeholder="Auto-detect or enter mmproj GGUF path" value="${esc(m.projectorPath || '')}">
+      </label>
       <label class="f"><span>KV Cache</span>
         <select id="mcKv">
           ${['q4_0','int8','q8_0','f16'].map(v => `<option value="${v}" ${(m.kvMode||'q4_0')===v?'selected':''}>${v}</option>`).join('')}
@@ -2262,6 +2322,8 @@ async function renderModelsCfgPanel() {
       const it = S.discovered[Number(el.dataset.di)];
       if (!it) return;
       $('mcId').value = it.modelId || it.id || '';
+      $('mcVis').checked = !!it.vision;
+      $('mcProjector').value = it.projectorPath || '';
       if (it.modelPath) $('mcFile').value = it.modelPath;
       if (it.configPath) $('mcFile').value = it.configPath;
       if (it.executablePath) $('mcExe').value = it.executablePath;
@@ -2309,7 +2371,10 @@ async function renderModelsCfgPanel() {
       const nb = $('mcBackend').value;
       const flt = nb === 'basalt' ? 'basalt' : (nb === 'llamacpp' ? 'gguf' : 'json');
       const p = await browsePath('file', flt, 'Select local weights or config file');
-      if (p) $('mcFile').value = p;
+      if (p) {
+        $('mcFile').value = p;
+        $('mcProjector').value = '';
+      }
     } catch (e) { toast(e.message, 'err'); }
   });
 
@@ -2338,6 +2403,7 @@ async function renderModelsCfgPanel() {
       pm.reasoningEffort = $('mcReason').value;
       pm.apiKeyEnv = $('mcKeyEnv').value.trim();
       pm.vision = $('mcVis').checked;
+      pm.projectorPath = nb === 'llamacpp' ? $('mcProjector').value.trim() : '';
       if (nb === 'basalt') { pm.gpuMode = $('mcGpuMode').value; pm.gpuDevice = Number($('mcGpuIdx').value)||0; pm.peerReserveMib = Number($('mcRes').value)||128; pm.peerExclusive = $('mcPeer').checked; }
       else if (nb === 'llamacpp') { pm.splitMode = $('mcGpuMode').value; pm.mainGpu = Number($('mcGpuIdx').value)||0; pm.tensorSplit = $('mcRes').value.trim(); }
       await api('/api/profile/save', 'POST', { profile, revision: st.revision, saveAsNew: false });

@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import sqlite3
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = REPO_ROOT / 'app'
@@ -17,7 +19,45 @@ for p in (APP_DIR, BRIDGE_DIR):
 import control_core as core
 import noca_integration as noca
 import noca_mcp
+import noca_overlay
 import opencode_integration
+
+
+class TestNocaOverlay(unittest.TestCase):
+    def test_clicks_once_across_task_transitions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'events.sqlite3'
+            db = sqlite3.connect(path, isolation_level=None)
+            try:
+                db.executescript("""
+                    CREATE TABLE tasks(id, status, owner);
+                    CREATE TABLE events(seq INTEGER PRIMARY KEY, task_id, kind, payload);
+                """)
+                def record(tool, data):
+                    payload = dict(tool=tool, event='tool_finished', result=dict(data=data))
+                    db.execute("INSERT INTO events VALUES(NULL,'awx-test','audit',?)", (json.dumps(payload),))
+
+                activity = noca_overlay.Activity(path)
+                self.assertEqual(activity.update(1), [])
+                db.execute("INSERT INTO tasks VALUES('awx-test','running','worker')")
+                bounds = dict(x=-1920, y=0, width=1920, height=1080)
+                record('computer', dict(state=dict(geometry=dict(capture_bounds_desktop_px=bounds))))
+                click = dict(action='click', dispatched=True, execution=dict(desktop_coordinates=dict(x=-80, y=32)))
+                record('computer_action', dict(results=[dict(click, dispatched=False)]))
+                record('computer_action', dict(results=[click], replayed_result=True))
+                self.assertEqual(activity.update(2), [])
+                self.assertEqual(activity.bounds, bounds)
+                record('computer_action', dict(results=[click]))
+                db.execute("UPDATE tasks SET status='completed', owner=NULL")
+                self.assertEqual(activity.update(3), [(-80, 32)])
+                self.assertFalse(activity.running)
+                self.assertEqual(activity.label, 'Click sent')
+                self.assertEqual(activity.update(3.2), [])
+                self.assertEqual(activity.update(5), [])
+                self.assertIsNone(activity.task)
+                self.assertEqual(noca_overlay.Activity(path).update(6), [])
+            finally:
+                db.close()
 
 
 class TestNocaIntegration(unittest.TestCase):
@@ -60,6 +100,7 @@ class TestNocaIntegration(unittest.TestCase):
         self.profile['model']['vision'] = True
 
     def tearDown(self):
+        self.doCleanups()
         self.tmp.cleanup()
 
     def test_sync_generates_model_agnostic_toml_and_unreal_blender_mcps(self):
@@ -107,6 +148,83 @@ class TestNocaIntegration(unittest.TestCase):
         stopped = noca.emergency_stop(self.config)
         self.assertFalse(stopped['armed'])
         self.assertFalse(noca.inspect(self.config, self.profile)['armed'])
+
+    def test_unchecked_new_run_passes_auto_flag_but_resume_keeps_checkpoint(self):
+        noca.set_armed(self.config, True, require_approval=False)
+        with mock.patch.dict(noca._ACTIVE_TASKS, {}, clear=True), mock.patch.object(
+                noca, '_agent_cmd', return_value=['agent']), mock.patch.object(
+                noca.threading, 'Thread') as thread, mock.patch.object(noca.subprocess, 'Popen') as launch:
+            launch.return_value.communicate.return_value = ('{"ok":true,"data":{"status":"completed"}}', '')
+            thread.return_value.start.side_effect = lambda: thread.call_args.kwargs['target']()
+            fresh = noca.run_task(self.config, self.profile, goal='check', require_approval=False)
+            self.assertFalse(fresh['requireApproval'])
+            self.assertIn('--approve-tools', launch.call_args.args[0])
+            noca.run_task(self.config, self.profile, goal='check', require_approval=True)
+            self.assertNotIn('--approve-tools', launch.call_args.args[0])
+            noca._start_task(self.config, self.profile, goal='check', resume_id='awx-test', require_approval=False)
+            self.assertNotIn('--approve-tools', launch.call_args.args[0])
+
+    def test_shared_runner_blocks_duplicate_and_stop_targets_task(self):
+        state = noca._state_dir(self.config) / 'agent-state'
+        state.mkdir(exist_ok=True)
+        db = sqlite3.connect(state / 'tasks.sqlite3')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE tasks(id, query, status, owner, mode);
+            CREATE TABLE requests(task_id, id, kind, payload, status);
+            INSERT INTO tasks VALUES ('awx-one','inspect','running','owner','sequential');
+            INSERT INTO requests VALUES ('awx-one','request1','input','{"approvals":[{"tool":"inspect"}]}','pending');
+        """)
+        with self.assertRaisesRegex(RuntimeError, 'busy'):
+            noca.run_task(self.config, self.profile, goal='Duplicate')
+        with mock.patch.object(noca, '_agent_cmd', return_value=['agent']), mock.patch.object(
+                noca.subprocess, 'run', return_value=mock.Mock(returncode=0)) as run:
+            noca.control_task(self.config, self.profile, 'awx-one', 'stop')
+            self.assertEqual(run.call_args.args[0][-3:], ['stop', '--task-id', 'awx-one'])
+            noca.control_task(self.config, self.profile, 'awx-one', 'pause')
+            self.assertEqual(run.call_args.args[0][-3:], ['pause', '--task-id', 'awx-one'])
+        db.execute("UPDATE tasks SET status='paused', owner=NULL")
+        db.commit()
+        with mock.patch.object(noca, '_start_task') as start:
+            noca.control_task(self.config, self.profile, 'awx-one', 'resume')
+            self.assertEqual(start.call_args.kwargs['resume_id'], 'awx-one')
+            db.execute("UPDATE tasks SET status='stopped'")
+            db.commit()
+            noca.control_task(self.config, self.profile, 'awx-one', 'restart')
+            self.assertNotIn('resume_id', start.call_args.kwargs)
+            self.assertTrue(start.call_args.kwargs['require_approval'])
+            noca.set_armed(self.config, True, require_approval=False)
+            noca.control_task(self.config, self.profile, 'awx-one', 'restart')
+            self.assertFalse(start.call_args.kwargs['require_approval'])
+            db.executescript("""
+                CREATE TABLE events(seq INTEGER PRIMARY KEY, task_id, kind, payload);
+                INSERT INTO events VALUES (1,'awx-one','progress','{"checkpoint":{"approve_tools":false}}');
+            """)
+        db.execute("UPDATE tasks SET status='awaiting_input', owner=NULL")
+        db.commit()
+        self.assertEqual(noca._task_view(self.config)[0]['pendingRequest']['request_id'], 'request1')
+        db.execute("UPDATE requests SET status='answered'")
+        db.commit()
+        self.assertTrue(noca._task_view(self.config)[0]['canResume'])
+        self.assertTrue(noca._task_view(self.config)[0]['requireApproval'])
+
+    def test_vision_projector_and_text_only_switch(self):
+        folder = self.root / 'Demo-GGUF'
+        folder.mkdir()
+        weights = folder / 'Demo-Q4.gguf'
+        weights.touch()
+        projector = folder / 'mmproj-F16.gguf'
+        projector.touch()
+        model = dict(backend='llamacpp', modelId='Demo', modelPath=str(weights),
+                     executablePath=str(folder / ('server.exe' if sys.platform == 'win32' else 'server')), vision=True)
+        spec = noca.backends.launch_spec(self.config, model, validate_files=False)
+        self.assertIn(str(projector), spec['args'])
+        spec = noca.backends.launch_spec(self.config, dict(model, vision=False), validate_files=False)
+        self.assertNotIn('--mmproj', spec['args'])
+        (folder / 'mmproj-BF16.gguf').touch()
+        self.assertFalse(noca.backends.vision_projector(weights))
+        model['projectorPath'] = str(projector)
+        self.assertIn(str(projector), noca.backends.launch_spec(self.config, model, False)['args'])
 
     def test_noca_mcp_jsonrpc_protocol_and_safety_gate(self):
         init = noca_mcp.handle({'method': 'initialize', 'params': {}}, cfg_path=str(self.cfg_path))
