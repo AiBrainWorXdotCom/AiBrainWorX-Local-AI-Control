@@ -1,6 +1,6 @@
 # Fullscreen Dockable Web UI Workstation
 
-The **AiBrainWorX Model Launcher** includes a zero-dependency, loopback-only Web UI (`app/web_ui.py` + `app/web/index.html`) designed as a dark, sci-fi tactical coding and telemetry workstation. It runs entirely on `127.0.0.1` using Python's built-in HTTP server — no Node build step, no hosted backend, and no cloud telemetry required.
+The **AiBrainWorX Model Launcher (`v0.5.0-alpha.1`)** includes a zero-dependency, loopback-only Web UI (`app/web_ui.py` + `app/web/index.html`) designed as a dark, sci-fi tactical coding and telemetry workstation. It runs entirely on `127.0.0.1` using Python's built-in HTTP server — no Node build step, no hosted backend, and no cloud telemetry required.
 
 ![Vibe Code preset with embedded OpenCode Studio, GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](../media/aibrainworx-webui-vibe-code.png)
 
@@ -49,13 +49,12 @@ Click **`+ Add Panel`** in the top HUD to dock any of the 13 panels directly int
 
 ![Telemetry Ops 3-column monitoring wall showing live Basalt 1M, Dual-GPU, OpenCode Remote, Logs, and H3 handoff](../media/aibrainworx-webui-telemetry-ops.png)
 
-- **Basalt 1M Engine Monitor (`/status`, `/v1/status`, `/slots`, `/metrics`):**
-  - Hero `tok/s` readouts for **Decode Speed** and **Prefill Speed** (live during generation, falling back to `last_timings.predicted_per_second` / `prompt_per_second`).
-  - **MTP Accept %** (`drafts_accepted / drafts_offered`) and active/total slot counts.
-  - **Expert Hit Split (`VRAM % / Peer %`)** across dual GPUs.
-  - **KV Context Usage** with quantization label (`q4_0` / `int8`), total requests, output tokens, **Trim RAM** (`/v1/trim`), and **Native UI** (`/api-monitor` embed toggle).
-- **Basalt API Request Monitor (`/api/monitor`):**
-  - Live list of completed/active requests with HTTP status, route, decode `tok/s`, prompt/completion tokens, and wall-clock time. Click any row to expand usage, timings, first-token latency, reasoning, and output. Includes **Refresh** and **Clear**.
+- **Universal Local Engine Monitor (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, `Compatible`):**
+  - Automatically adapts titles and KPIs to whichever local backend is running (no longer Basalt-only): shows **Decode Speed** & **Prefill Speed** (`tok/s`), **KV Context + Quant**, active/total slots, total requests, and output tokens across every backend.
+  - On **Basalt**, probes `/status`, `/v1/status`, `/slots`, and `/metrics` for **MTP Accept %**, **VRAM / Peer Expert Hit Split**, **Trim RAM** (`/v1/trim`), and **Native UI** (`/api-monitor`).
+  - On **`llama.cpp` & other OpenAI-compatible servers**, enables `--metrics` on managed launches, captures live SSE/JSON request timings via `StreamTelemetryCapture`, and displays **TTFT / Active Slots** and **Prompt Cache / KV**.
+- **Universal API Request Monitor (`/api/basalt/monitor` + Active Model Router):**
+  - Records live completed/active requests across **every** local backend routed through `/active/v1/*` or Direct Local Chat (`/api/chat`), plus native Basalt `/api/monitor` when running Basalt — showing HTTP status, route, model ID, decode `tok/s`, prompt/completion tokens, latency, and expandable JSON details (including auto-mapped `reasoning_effort`). Includes **Refresh** and **Clear**.
 - **GPU Thermal Matrix (Universal NVIDIA, AMD & Intel Auto-Detection):**
   - Automatically detects single-GPU and multi-GPU hardware on **Windows** (`nvidia-smi` → `amd-smi` → native 64-bit `dxgi.dll` `IDXGIAdapter3` VRAM detection) and **Linux** (`nvidia-smi` → `amd-smi` → `rocm-smi` → native kernel `/sys/class/drm` + `hwmon` for AMD `amdgpu` and Intel `i915`/`xe`).
   - Displays per-GPU **VRAM used/total & %**, **Core %**, **Mem %**, **temperature (°C)**, **power draw (W)**, **graphics clock (MHz)** (when exposed by the driver/CLI), and a rolling 60-second utilization sparkline.
@@ -99,7 +98,16 @@ Results stream live into a large scoreboard (**Score %**, **Live/Avg Decode `tok
 
 - **1-Click Quick Load & Live Loading Progress Bar:** Inside **Model & OpenCode Control**, first-time users can add a local model folder (`+ Add Model Folder`), pick any discovered `.basalt`, `.gguf`, or Strata model from **Quick Load Local Model**, and click **`Load & Start`** (or **`Save & Start`** in `Models & Multi-GPU Config`). While weights load into GPU VRAM, an animated progress bar displays elapsed time, live VRAM fill delta, and real-time engine log lines until the server reports ready.
 - **Hardware-Aware Model & Repo Library (178 models + 42 GitHub repos + Live Search):** Automatically inspects your detected GPU VRAM and system RAM to display **`Fits My Rig`**, **`VRAM Only`**, and **`All`** filter pills plus per-model fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`) without restricting access to any model. Includes **42 curated GitHub AI repositories** (`Engines`, `Coding & UI`, `Video & Image`, `Voice & Audio`, `Training & Eval`) with live GitHub owner avatars, plus unrestricted **`Search HF Live`**, **`Search GitHub Live`**, and **`+ URL`** modal entry.
-- **Spacious Quant Downloader & GitHub Cloner Modals:** Clicking any model opens the **Model Inspector & Installer** modal (`app/model_installer.py`) showing every `.gguf` / `.basalt` quantization with exact GB size, hardware-fit badge, **`★ BEST FIT`** recommendation, optional vision `mmproj` files, and companion GGUF repos for base safetensors cards. Downloads stage to `.part` with HTTP Range resume, disk-space checks, live `MB/s` + ETA progress, and full **SHA-256 verification** before atomic rename and 1-click **`Load & Start`**. Clicking any GitHub repo opens the **GitHub Repository Cloner** modal with destination folder browsing, optional shallow clone (`--depth 1`), and live `git clone --progress` tracking in **`⬇ Install`**.
+- **Spacious Quant Downloader & GitHub Cloner Modals:** Clicking any model opens the **Model Inspector & Installer** modal (`app/model_installer.py`) showing every `.gguf` / `.basalt` quantization with exact GB size, hardware-fit badge, **`★ BEST FIT`** recommendation, optional vision `mmproj` files, and companion GGUF repos for base safetensors cards. Downloads use **8-stream parallel HTTP Range** transfers staged to `.part` with zero-loss resume, disk-space checks, live `MB/s` + ETA progress, and full **SHA-256 verification** before atomic rename and 1-click **`Load & Start`**. Clicking any GitHub repo opens the **GitHub Repository Cloner** modal with destination folder browsing, optional shallow clone (`--depth 1`), and live `git clone --progress` tracking in **`⬇ Install`**.
+
+---
+
+## Active Model Router, `reasoning_effort` Guard & NOCA Desktop Control
+
+- **Loopback Active Model Router (`/active/v1/*`):** OpenCode Studio routes through `http://127.0.0.1:8085/active/v1` (`aibrainworx-active/current`, classified as **`LOCAL`**), so starting or switching any model in the top-left panel updates your coding workspace automatically — no redundant model-picker switching.
+- **Universal `reasoning_effort` Auto-Mapping & Stripping:** Automatically maps unsupported effort levels (e.g., `medium → high` on models supporting `low/high/xhigh`) or strips `reasoning_effort` on non-reasoning models, caching capabilities per `(baseUrl, modelId)` across `/active/v1/*`, `/api/chat`, and the `127.0.0.1:8082` gateway.
+- **`llama.cpp` Vision Projector Auto-Detection:** Safely infers matching `mmproj*.gguf` files in dedicated model folders, checks `mtmd.dll` compatibility for `muse-glimmer-1.5` (cached), probes live `/props` `modalities.vision`, and exposes an editable projector path field inside **Models & Multi-GPU Config**.
+- **Model-Agnostic NOCA Computer Agent + Windows Activity Overlay:** Integrates **`AiBrainWorXdotCom/NOCA`** (Apache-2.0) on loopback HTTPS ports `8010/8011/8012` (DISARMED by default with `sha256:` auth token and automatic TLS certs, avoiding Unreal/UEFN on `8000`/`8001`), preconfigures **Unreal Engine & Blender** MCPs, persists durable task lifecycle (`Pause` / `Stop` / `Resume` / `Start Fresh` / `Answer` / `Approve`), and includes a click-through, capture-excluded multi-monitor **Windows Activity Overlay** (`app/noca_overlay.py`) with green click-halo pulses and a **`STOP TASK`** button.
 
 ---
 

@@ -4,7 +4,7 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 
 **Portable local AI for your hardware.** Connect a model, chat, choose a coding client, save instructions and carry project notes across model profiles.
 
-**v0.4.0-alpha.6 · Windows & Linux source package · Made by AiBrainWorX**
+**v0.5.0-alpha.1 · Windows & Linux source package · Made by AiBrainWorX**
 
 ![AiBrainWorX Tactical AI Workstation Web UI — Vibe Code with embedded OpenCode Studio, GPU Thermal Matrix, Basalt 1M Engine Monitor, and OpenCode Remote Telemetry](media/aibrainworx-webui-vibe-code.png)
 

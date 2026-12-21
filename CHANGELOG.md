@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Planned future updates will be listed here.
+
+## 0.5.0-alpha.1
+
+- **NOCA Windows Activity Overlay, Durable Task Controls & Vision Projector Detection (`app/noca_overlay.py`, `app/noca_integration.py`, `app/model_backends.py`, `bridge/blender_mcp.py`, `app/web_ui.py`, `app/web/index.html`):**
+  - Added a click-through, capture-excluded multi-monitor **Windows NOCA Activity Overlay** (`app/noca_overlay.py`) reading `tasks.sqlite3` in read-only mode to show live capture bounds, status pill (`Observing` / `Thinking` / `Click sent` / `Waiting for input` / `Pausing` / `Stopping`), expanding green click-halo pulses on real dispatched clicks, and an instant **`STOP TASK`** button (exits cleanly with the launcher and skips gracefully on headless sessions).
+  - Hardened durable NOCA task lifecycle (`_task_view`, `_SUBMIT_LOCK`, `/api/noca/{pause,stop,resume,restart}`): merges live launcher jobs with persisted `awx-*` tasks, preserves saved `checkpoint.approve_tools` policy on resume, validates armed state and pending request IDs before responding, and blocks duplicate concurrent runs.
+  - Added **`llama.cpp` vision projector (`mmproj*.gguf`) auto-detection** and live `/props` `modalities.vision` probing (`vision_projector`, `live_vision`, cached `mtmd.dll` capability check for `muse-glimmer-1.5`), plus an editable projector path field in **Models & Multi-GPU Config**.
+  - Hardened optional read-only **Blender inspection bridge** (`bridge/blender_mcp.py`) so `tools/list` only advertises tools when the local add-on responds with `read_only: true`.
+- **Universal Telemetry, API Request Monitor & Active Model Router (`app/telemetry_probe.py`, `app/model_backends.py`, `app/opencode_integration.py`, `app/control_runtime.py`, `app/web_ui.py`):**
+  - Enabled live **Engine Monitor**, **API Request Monitor**, and **Local OpenCode Session Telemetry** across **all** local backends (`llamacpp`, `basalt`, `strata`, `ollama`, `lmstudio`, `compatible`) via `StreamTelemetryCapture` SSE/JSON tracking, `--metrics` on managed `llama-server` launches, and non-Basalt KPI cards (`TTFT / Active Slots`, `Prompt Cache / KV`).
+  - Added a **universal `reasoning_effort` auto-mapping & stripping guard** across `/active/v1/*`, `/api/chat`, and the `127.0.0.1:8082` gateway (maps unsupported effort levels like `medium → high` on models supporting `low/high/xhigh`, strips on non-reasoning models, and caches per `(baseUrl, modelId)`).
+  - Added the loopback **`/active/v1/*` Active Model Router** (`aibrainworx-active/current`, classified as `LOCAL`) so switching or starting any model in the top-left panel updates OpenCode automatically, unified the top-left Start/Stop UI, added starting-process detection before ports open, and hardened native NOCA loopback TLS certs & ports (`8010/8011/8012`, avoiding Unreal/UEFN on `8000`/`8001`).
+  - Upgraded the in-launcher Hugging Face downloader to **8-stream parallel HTTP Range** transfers with zero-loss resume and exact byte-size + SHA-256 verification.
+  - Fixed false `CONFLICT` status when a model filename stem differs from the live model ID punctuation.
+
 - **Model-Agnostic NOCA Computer Agent + Unreal Engine & Blender Preconfiguration (`app/noca_integration.py`, `bridge/noca_mcp.py`, `skills/awx-noca-computer-agent/SKILL.md`, `app/github-repos.json`, `app/web_ui.py`, `app/web/index.html`):**
   - Integrated **`AiBrainWorXdotCom/NOCA`** (Apache-2.0, NVIDIA Open Computer Agent) so **any** local model active in the launcher (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, or OpenAI-compatible) can be activated by **either the user or the LLM itself** via the new `noca-local` / `noca_local` JSON-RPC 2.0 MCP bridge across OpenCode, DeepSeek Harness, and Codex CLI.
   - Supports **Standalone Native Desktop Mode** (`computer_controller` on `127.0.0.1:8000`, `~1–2s` start, zero VM/Docker required) alongside optional isolated OpenShell VM targets, with automatic `noca-agent.toml` syncing on profile/model switches and an optional dedicated Vision Model override.
