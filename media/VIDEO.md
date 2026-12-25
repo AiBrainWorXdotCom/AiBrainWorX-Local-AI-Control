@@ -11,8 +11,8 @@ accumulating large binary files in history.
 - `aibrainworx-webui-benchmark-live.png` — **Live Benchmark Arena** mid-run (`Throughput & TTFT Stress Bench`, `101.9 tok/s` live streaming decode with both RTX 3060 GPUs active).
 - `aibrainworx-webui-benchmark.png` — **Live Benchmark Arena** (`Benchmark` preset) with 6 active deterministic suite pills and completed `Throughput & TTFT Stress Bench` leaderboard (`100%`, `3/3`, `103.0 tok/s` avg / `112.1 tok/s` medium coding).
 - `aibrainworx-webui-telemetry-ops.png` — **Telemetry Ops** 3-column monitoring wall (Basalt 1M, GPU Thermal Matrix, OpenCode Remote Telemetry, API Request Monitor, Live Logs, MiniMax H3 handoff).
-- `aibrainworx-webui-model-lab.png` — **Model Lab** layout with Multi-GPU Config, Direct Local Chat, and 130-model Library with company/org logos.
-- `aibrainworx-webui-settings.png` — **Settings** preset showing Local Model Folders (`ModelRoots`), Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics.
+- `aibrainworx-webui-model-lab.png` — **Model Lab** layout with Multi-GPU Config, Direct Local Chat, and 180-model Library with company/org logos.
+- `aibrainworx-webui-settings.png` — **Settings** preset showing Local Model Folders (`ModelRoots`), Profiles & Prompts, Read-Only Update Center, 15 Bundled Skills, and Live Diagnostics.
 - `aibrainworx-webui-add-panel.png` — Dockable **`+ Add Panel`** drawer showing `L / M / R / B` zone placement buttons.
 
 For local GPU video generation workflows (`MiniMax H3` REF2VA/FL2VA, `Wan 2.2`, `LTX-2.5`), see `skills/awx-local-video-h3/SKILL.md` and `docs/local-video.md`.

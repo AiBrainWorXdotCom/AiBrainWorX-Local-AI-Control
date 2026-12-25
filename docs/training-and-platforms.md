@@ -92,7 +92,7 @@ has been claimed from the mocked contract tests.
 
 ## Skills and templates
 
-The bundled nine original skills (13 catalog entries total, including `awx-local-video-h3`) are original MIT workflows. Coding clients can use `workflow_list` and `workflow_read` to retrieve them through the managed training/workflow MCP server. The 13 instruction/profile
+The bundled eleven original skills (15 catalog entries total, including `awx-local-video-h3`) are original MIT workflows. Coding clients can use `workflow_list` and `workflow_read` to retrieve them through the managed training/workflow MCP server. The 13 instruction/profile
 presets include Android, Blender, tiny LoRA, voice, vision/edge and video/avatar work. Loading a
 template does not enable training starts, accept a model license, download a
 checkpoint or create project files.

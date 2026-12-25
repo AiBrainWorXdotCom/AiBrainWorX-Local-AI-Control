@@ -3,7 +3,7 @@
 Provides compact, deterministic local evaluation suites inspired by industry
 benchmarks (GSM8K, MMLU-Pro, Competition MATH, IFEval,
 Needle-in-a-Haystack, and Speed/Latency) for live model testing and recording.
-All execution stays strictly on loopback; no external API calls are made.
+Remote suites require an explicitly confirmed OpenCode provider and model.
 """
 from __future__ import annotations
 
@@ -378,6 +378,69 @@ def _build_needle_items(ctx_tokens: int) -> list[dict]:
 # Streaming loopback OpenAI-compatible client
 # ---------------------------------------------------------------------------
 
+def _cloud_failure(target, row):
+    # Keep raw provider messages and CLI stderr out of the dashboard.
+    status = row.get('errorStatus')
+    if status == 429 and row.get('freeLimit'):
+        return f'{target} (HTTP 429) · Free usage limit reached. Wait for a reset or select another model in Monitor.'
+    reasons = {
+        400: 'Provider rejected the request. Check model and context settings.',
+        401: 'Authentication failed. Check the selected provider credential in OpenCode.',
+        402: 'Insufficient credits. Check the selected provider balance.',
+        403: 'Provider denied access to this model.',
+        404: 'Model or endpoint unavailable.',
+        429: 'Rate or usage limit reached. Try later or select another model.',
+        503: 'Provider temporarily unavailable. Try again later.',
+    }
+    code = f' (HTTP {status})' if status else ''
+    return target + code + ' · ' + reasons.get(status, 'Request failed. Check the provider in OpenCode.')
+
+
+def _cloud_prompt(config, target, prompt, max_tokens, on_chunk):
+    """Run a standalone, tool-denied OpenCode benchmark in an empty directory."""
+    import subprocess
+    import tempfile
+    import opencode_integration as oc
+    title = 'AWX-benchmark-' + uuid.uuid4().hex
+    with tempfile.TemporaryDirectory(prefix='awx-bench-', ignore_cleanup_errors=True) as directory:
+        agents = Path(directory) / '.opencode' / 'agents'
+        agents.mkdir(parents=True)
+        (agents / 'awx-benchmark.md').write_text(
+            '---\nmode: primary\ndescription: Answer one benchmark prompt\npermissions:\n'
+            '  - action: "*"\n    resource: "*"\n    effect: deny\n---\n'
+            'Answer the benchmark directly. Follow its output format. Do not use tools.',
+            encoding='utf8')
+        cmd = [str(oc.cli_executable(config)), 'run', '--model', target, '--agent',
+               'awx-benchmark', '--title', title, '--archived']
+        with subprocess.Popen(cmd, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, encoding='utf8', errors='replace',
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as proc:
+            deadline = time.monotonic() + 240
+            payload = f'Keep the response within {max_tokens} tokens.\n{prompt}'
+            while True:
+                try:
+                    reply, _ = proc.communicate(payload, timeout=.5)
+                    break
+                except subprocess.TimeoutExpired:
+                    payload = None
+                    if _STOP_EVENT.is_set() or time.monotonic() > deadline:
+                        proc.kill()
+                        proc.communicate()
+                        raise RuntimeError('Cloud benchmark cancelled or timed out.')
+        rows = oc.response_metrics(title=title)
+        if proc.returncode or not reply.strip() or (rows and rows[0]['finish'] == 'error'):
+            raise RuntimeError(_cloud_failure(target, rows[0] if rows else {}))
+        if not rows or any(r['provider'] + '/' + r['modelId'] != target for r in rows):
+            raise RuntimeError('OpenCode did not report usage for the requested model.')
+        last = rows[0]
+        if not last['durationS']:
+            raise RuntimeError('Incomplete OpenCode response timing.')
+        count = last['outputTokens'] + last['reasoningTokens']
+        on_chunk(reply, '', last['effectiveTps'], last['ttftS'])
+        return dict(reply=reply.strip(), reasoning='', ttftS=last['ttftS'], totalS=last['durationS'],
+                    outTokens=count, tps=last['effectiveTps'], prefillTps=None)
+
+
 def _stream_prompt(config: dict, profile: dict, prompt: str, max_tokens: int, on_chunk) -> dict:
     model = backends.normalize(profile['model'], config, validate_file=False)
     parsed = urlsplit(model['baseUrl'])
@@ -556,7 +619,10 @@ def _run_worker(config: dict, profile: dict, suite_id: str, options: dict):
                         _CURRENT_RUN['liveTtftS'] = lttft
 
             max_tok = int(item.get('max_tokens') or 512)
-            res = _stream_prompt(config, profile, item['prompt'], max_tok, on_chunk)
+            if options.get('cloudTarget'):
+                res = _cloud_prompt(config, options['cloudTarget'], item['prompt'], max_tok, on_chunk)
+            else:
+                res = _stream_prompt(config, profile, item['prompt'], max_tok, on_chunk)
 
             if suite_id in ('gsm8k', 'math'):
                 ok, note = _grade_number(res['reply'], item['expected'])
@@ -574,7 +640,8 @@ def _run_worker(config: dict, profile: dict, suite_id: str, options: dict):
             if ok:
                 passed_count += 1
             tps_list.append(res['tps'])
-            ttft_list.append(res['ttftS'])
+            if res['ttftS'] is not None:
+                ttft_list.append(res['ttftS'])
             item_rec = {
                 'id': item['id'],
                 'title': item['title'],
@@ -593,14 +660,14 @@ def _run_worker(config: dict, profile: dict, suite_id: str, options: dict):
                     _CURRENT_RUN['completed'] = len(results)
                     _CURRENT_RUN['scorePct'] = round(100.0 * passed_count / len(results), 1)
                     _CURRENT_RUN['avgTps'] = round(sum(tps_list) / len(tps_list), 1)
-                    _CURRENT_RUN['avgTtftS'] = round(sum(ttft_list) / len(ttft_list), 2)
+                    _CURRENT_RUN['avgTtftS'] = round(sum(ttft_list) / len(ttft_list), 2) if ttft_list else None
                     _CURRENT_RUN['elapsedS'] = round(time.perf_counter() - t_start, 1)
 
         aborted = _STOP_EVENT.is_set()
         final_state = 'aborted' if aborted else 'completed'
         elapsed = round(time.perf_counter() - t_start, 1)
         avg_tps = round(sum(tps_list) / len(tps_list), 1) if tps_list else 0.0
-        avg_ttft = round(sum(ttft_list) / len(ttft_list), 2) if ttft_list else 0.0
+        avg_ttft = round(sum(ttft_list) / len(ttft_list), 2) if ttft_list else None
         score_pct = round(100.0 * passed_count / len(results), 1) if results else 0.0
 
         with _LOCK:
@@ -640,6 +707,13 @@ def start_run(config: dict, profile: dict, suite_id: str, options: dict | None =
         raise ValueError('HumanEval is disabled until generated code can run in a sandbox.')
     if suite_id not in SUITES:
         raise ValueError(f'Unknown benchmark suite: {suite_id}')
+    target = (options or {}).get('cloudTarget')
+    if target:
+        import opencode_integration as oc
+        if options.get('confirmedTarget') != target or target not in oc.cloud_models(config):
+            raise ValueError('Select and confirm an available OpenCode or OpenRouter model.')
+        provider, model_id = target.split('/', 1)
+        profile = dict(profile, model=dict(backend=provider, modelId=model_id))
     with _LOCK:
         if _CURRENT_RUN and _CURRENT_RUN.get('state') == 'running':
             raise RuntimeError('A benchmark run is already in progress. Stop it before starting another.')

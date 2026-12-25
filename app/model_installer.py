@@ -30,6 +30,8 @@ import telemetry_probe
 USER_AGENT = 'AiBrainWorX-Model-Launcher/1.0'
 _REPO_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,149}$')
 _SAFE_SEGMENT_RE = re.compile(r'^[A-Za-z0-9._ -]+$')
+_SHARD_GGUF_RE = re.compile(r'^(?P<base>.+)-(?P<idx>\d{5})-of-(?P<total>\d{5})\.gguf$', re.I)
+_AUX_GGUF_RE = re.compile(r'(?:^|[-_.])(lora|dflash|draft)(?:$|[-_.])', re.I)
 _WEIGHT_EXTS = {'.gguf', '.basalt'}
 _EXTRA_WEIGHT_EXTS = {'.safetensors', '.bin', '.onnx', '.pt', '.pth'}
 
@@ -459,7 +461,9 @@ def inspect_hf_repo(raw: str, *, include_companions: bool = True) -> dict:
 
     weight_files = []
     mmproj_files = []
+    aux_files = []
     other_files = []
+    shard_groups: dict[tuple[str, str, int], list[tuple[int, dict]]] = {}
 
     for node in (tree if isinstance(tree, list) else []):
         if node.get('type') != 'file':
@@ -474,9 +478,10 @@ def inspect_hf_repo(raw: str, *, include_companions: bool = True) -> dict:
         if len(sha256) != 64:
             sha256 = ''
         fit = assess_file_fit(size_b, hw['totalVramGb'], hw['ramTotalGb'])
+        fname = Path(fpath).name
         row = {
             'path': fpath,
-            'name': Path(fpath).name,
+            'name': fname,
             'ext': ext,
             'sizeBytes': size_b,
             'sizeGb': fit['sizeGb'],
@@ -484,16 +489,69 @@ def inspect_hf_repo(raw: str, *, include_companions: bool = True) -> dict:
             'fitTier': fit['tier'],
             'fitBadge': fit['badge'],
             'recommended': False,
-            'highlighted': bool(file_hint and (fpath == file_hint or Path(fpath).name == Path(file_hint).name)),
+            'highlighted': bool(file_hint and (fpath == file_hint or fname == Path(file_hint).name)),
             'backend': 'basalt' if ext == '.basalt' else ('llamacpp' if ext == '.gguf' else ''),
         }
         if ext in _WEIGHT_EXTS:
-            if 'mmproj' in Path(fpath).name.lower():
+            low_name = fname.lower()
+            if 'mmproj' in low_name:
                 mmproj_files.append(row)
+            elif ext == '.gguf' and _AUX_GGUF_RE.search(Path(fname).stem):
+                aux_files.append(row)
+            elif ext == '.gguf':
+                sm = _SHARD_GGUF_RE.match(fname)
+                if sm:
+                    s_idx = int(sm.group('idx'))
+                    s_tot = int(sm.group('total'))
+                    if s_tot > 1 and 1 <= s_idx <= s_tot:
+                        parent = str(Path(fpath).parent.as_posix())
+                        gkey = (parent, sm.group('base'), s_tot)
+                        shard_groups.setdefault(gkey, []).append((s_idx, row))
+                        continue
+                weight_files.append(row)
             else:
                 weight_files.append(row)
         elif ext in _EXTRA_WEIGHT_EXTS:
             other_files.append(row)
+
+    # Collapse multi-shard GGUF sets into single downloadable bundle rows with combined size & accurate fit
+    for (parent, base, s_tot), parts in shard_groups.items():
+        parts.sort(key=lambda item: item[0])
+        if len(parts) == s_tot:
+            ordered = [p[1] for p in parts]
+            total_b = sum(int(r['sizeBytes']) for r in ordered)
+            comb_fit = assess_file_fit(total_b, hw['totalVramGb'], hw['ramTotalGb'])
+            first = ordered[0]
+            bundle_name = f'{base}.gguf'
+            rel_dir = '' if parent in ('', '.') else f'{parent}/'
+            weight_files.append({
+                'path': first['path'],
+                'name': bundle_name,
+                'relDir': rel_dir,
+                'ext': '.gguf',
+                'sizeBytes': total_b,
+                'sizeGb': comb_fit['sizeGb'],
+                'sha256': first['sha256'],
+                'fitTier': comb_fit['tier'],
+                'fitBadge': comb_fit['badge'],
+                'recommended': False,
+                'highlighted': any(r['highlighted'] for r in ordered),
+                'backend': 'llamacpp',
+                'shardCount': s_tot,
+                'shards': [
+                    {
+                        'path': r['path'],
+                        'name': r['name'],
+                        'sizeBytes': r['sizeBytes'],
+                        'sizeGb': r['sizeGb'],
+                        'sha256': r['sha256'],
+                    }
+                    for r in ordered
+                ],
+            })
+        else:
+            for _, r in parts:
+                weight_files.append(r)
 
     # Sort weight files: recommended VRAM fit first, then size descending within fit tier
     tier_order = {'fits_vram': 0, 'tight_vram': 1, 'fits_offload': 2, 'heavy': 3}
@@ -517,6 +575,7 @@ def inspect_hf_repo(raw: str, *, include_companions: bool = True) -> dict:
         weight_files[best_idx]['recommended'] = True
 
     mmproj_files.sort(key=lambda r: r['sizeBytes'])
+    aux_files.sort(key=lambda r: r['sizeBytes'])
 
     # If this is a base safetensors repo with no GGUF/Basalt files, discover community/official GGUF repos
     companion_repos = []
@@ -562,6 +621,7 @@ def inspect_hf_repo(raw: str, *, include_companions: bool = True) -> dict:
         'hardware': hw,
         'weightFiles': weight_files,
         'mmprojFiles': mmproj_files,
+        'auxFiles': aux_files,
         'otherFiles': other_files[:40],
         'otherFileCount': len(other_files),
         'companionRepos': companion_repos[:8],

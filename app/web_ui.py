@@ -1072,6 +1072,11 @@ def make_handler(config_path: str):
                     model_status.setdefault('managed', managed)
                     model_status.setdefault('canStart', bool(managed and phase == 'stopped'))
                     model_status.setdefault('canStop', bool(managed and phase in ('running', 'starting', 'conflict')))
+                    if phase == 'stopped' and backend_name in ('basalt', 'llamacpp'):
+                        weight = active['model'].get('modelPath')
+                        if weight and not Path(weight).is_file():
+                            model_status.update(canStart=False, missingWeights=True,
+                                                detail='Configured weights are missing. Choose an installed model.')
                     oc = opencode_integration.inspect(config)
                     oc_web = opencode_integration.web_service_url(config, start_if_stopped=False)
                     self._send_json({
@@ -1120,6 +1125,9 @@ def make_handler(config_path: str):
                     self._send_json(opencode_integration.web_service_url(config, start_if_stopped=False))
                     return
 
+                if path == '/api/opencode/cloud-models':
+                    self._send_json({'models': opencode_integration.cloud_models(config)})
+                    return
                 if path == '/api/opencode/telemetry':
                     self._send_json(opencode_integration.telemetry(config, days=0))
                     return

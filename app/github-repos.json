@@ -350,6 +350,20 @@
     "checked": "2026-12-20"
   },
   {
+    "id": "storytold/effectcraft",
+    "name": "effectcraft",
+    "owner": "storytold",
+    "category": "video",
+    "stars": 10161,
+    "license": "Apache-2.0",
+    "language": "Rust",
+    "summary": "EffectCraft: An open-source motion graphics and compositing studio written in pure Rust with 308 effects, 3D cameras/lights, keyframes, expressions, and native agent CLI/MCP.",
+    "note": "Pure-Rust After-Effects-class compositor with editable .ecproj timelines, native H.264/HEVC/AV1/ProRes render queue, and effectcraft-cli MCP automation.",
+    "source": "https://github.com/storytold/effectcraft",
+    "cloneUrl": "https://github.com/storytold/effectcraft.git",
+    "checked": "2026-12-24"
+  },
+  {
     "id": "AUTOMATIC1111/stable-diffusion-webui",
     "name": "stable-diffusion-webui",
     "owner": "AUTOMATIC1111",

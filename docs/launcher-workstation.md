@@ -15,7 +15,7 @@ Open `http://127.0.0.1:8085` in your browser (opens automatically on desktop). U
 
 ![Fullscreen Dockable Web UI Workstation — Vibe Code layout with live Dual-GPU, Basalt 1M, and Session Telemetry](../media/aibrainworx-webui-vibe-code.png)
 
-![Settings preset with Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics](../media/aibrainworx-webui-settings.png)
+![Settings preset with Local Model Folders, Profiles & Prompts, Read-Only Update Center, 15 Bundled Skills, and Live Diagnostics](../media/aibrainworx-webui-settings.png)
 
 ## 2. Pick a layout and arrange panels
 

@@ -281,6 +281,7 @@ def record_local_request(
             'ts': int(time.time() * 1000),
             'backend': str(backend or 'compatible').lower(),
             'port': int(port or 0),
+            'requestedModel': str(model_id or ''),
             'model': str(capture_result.get('model') or model_id or ''),
             'path': str(path or '/v1/chat/completions'),
             'http_status': int(http_status or 0),
@@ -316,7 +317,7 @@ def clear_local_requests(backend: str | None = None) -> int:
         return removed
 
 
-def _local_records_for(backend: str, port: int | None = None) -> list[dict]:
+def _local_records_for(backend: str, port: int | None = None, model_id: str = '') -> list[dict]:
     bk = str(backend or '').lower()
     with _LOCAL_REQ_LOCK:
         items = list(_LOCAL_REQS)
@@ -325,6 +326,8 @@ def _local_records_for(backend: str, port: int | None = None) -> list[dict]:
         if str(r.get('backend') or '').lower() != bk:
             continue
         if port and int(r.get('port') or 0) not in (0, int(port)):
+            continue
+        if model_id and model_id not in (r.get('requestedModel'), r.get('model')):
             continue
         out.append(r)
     return out
@@ -1019,7 +1022,7 @@ def probe_engine(config: dict, profile: dict | None) -> dict:
             summary['activeSlots'] = max(int(summary.get('activeSlots') or 0), int(prom['llamacpp:requests_processing']))
 
     # Merge live requests recorded through the launcher's Active Model Router & Local Chat
-    local_recs = _local_records_for(backend, port)
+    local_recs = _local_records_for(backend, port, ((profile or {}).get('model') or {}).get('modelId', ''))
     inflight = _local_inflight_count(backend, port)
     if local_recs:
         ok_recs = [r for r in local_recs if int(r.get('http_status') or 0) == 200]
@@ -1064,7 +1067,7 @@ def probe_engine(config: dict, profile: dict | None) -> dict:
 
 def fetch_basalt_monitor(config: dict, profile: dict | None) -> dict:
     backend, port = engine_port(config, profile)
-    local_recs = _local_records_for(backend, port)
+    local_recs = _local_records_for(backend, port, ((profile or {}).get('model') or {}).get('modelId', ''))
     if backend == 'basalt':
         if not _port_open(port):
             return dict(
@@ -1130,7 +1133,7 @@ def fetch_basalt_logs(config: dict, profile: dict | None) -> dict:
     # Fallback to local stdout/stderr log file for managed backends
     state_root = Path(config.get('StateRoot', ''))
     logs_dir = state_root / 'logs'
-    for candidate in (f'{backend}.log', f'{backend}-{port}-stderr.log', f'{backend}-{port}-stdout.log', 'strata-stderr.log'):
+    for candidate in (f'{backend}-{port}-stderr.log', f'{backend}-{port}-stdout.log', f'{backend}.log', f'{backend}-stderr.log'):
         lp = logs_dir / candidate
         if lp.is_file():
             try:

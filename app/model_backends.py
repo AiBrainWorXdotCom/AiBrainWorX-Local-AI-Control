@@ -38,7 +38,8 @@ def _optional_file(value, suffixes, label, validate_file=True):
         raise ValueError(f'{label} must be an absolute path ending in {allowed}.')
     if validate_file and not path.is_file():
         raise ValueError(f'The selected {label} does not exist on this PC.')
-    return str(path.resolve()) if path.exists() else str(path)
+    # Status polls must not open the weights while Windows is paging them in.
+    return str(path.resolve()) if validate_file else str(path)
 
 
 def local_url(value):
@@ -509,7 +510,7 @@ def _scan_local_weights(config, request, backend, url):
     return found
 
 
-def discover(config, request):
+def discover(config, request, include_disk: bool = True):
     backend = request.get('backend', 'strata')
     if backend not in DEFAULT_URLS:
         raise ValueError('Choose an available backend.')
@@ -571,7 +572,7 @@ def discover(config, request):
         if backend not in ('basalt', 'llamacpp'):
             raise
     if backend in ('basalt', 'llamacpp'):
-        disk_models = _scan_local_weights(config, request, backend, url)
+        disk_models = _scan_local_weights(config, request, backend, url) if include_disk else []
         # Attach matching local weight path to a running server entry when possible.
         for running in models:
             if not running.get('modelPath'):
@@ -644,7 +645,7 @@ def status(config, profile):
             return dict(ready=bool(ready), backend=model['backend'], modelId=model['modelId'],
                         state='running' if ready else 'conflict', detail=detail)
         if model['backend'] == 'basalt':
-            available = discover(config, model)['models']
+            available = discover(config, model, include_disk=False)['models']
             live_models = [m for m in available if m.get('live')]
             matched = next((m for m in live_models if _same_model_entry(m, model)), None)
             if matched:
@@ -671,7 +672,7 @@ def status(config, profile):
                                 detail='llama.cpp server is loading weights into memory.')
             finally:
                 conn.close()
-            available = discover(config, model)['models']
+            available = discover(config, model, include_disk=False)['models']
             live_models = [m for m in available if m.get('live')]
             matched = next((m for m in live_models if _same_model_entry(m, model)), None)
             if matched:
@@ -683,7 +684,7 @@ def status(config, profile):
                             state='conflict', detail=f'A different model ({loaded_name}) is loaded on this llama.cpp port.')
             return dict(ready=False, backend='llamacpp', modelId=model['modelId'],
                         state='stopped', detail='Selected model is not in the local llama.cpp inventory.')
-        available = discover(config, model)['models']
+        available = discover(config, model, include_disk=False)['models']
         ready = any(_same_model_entry(m, model) for m in available)
         detail = 'Available from the local server; it may load on the first request.' if ready else 'Selected model is not in the local server inventory.'
         return dict(ready=bool(ready), backend=model['backend'], modelId=model['modelId'], detail=detail)

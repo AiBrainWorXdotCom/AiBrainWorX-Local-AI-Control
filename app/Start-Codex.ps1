@@ -13,7 +13,7 @@ if (-not $entry -and $settings.CodexCommand) {
 if (-not $entry -or -not [IO.Path]::IsPathRooted($entry) -or $entry -match '[\r\n"\x00]' -or -not (Test-Path -LiteralPath $entry -PathType Leaf)) {
     throw 'The optional Codex CLI is not configured. Run Setup.cmd again before choosing it.'
 }
-if (-not (Test-Path -LiteralPath $settings.NodeExecutable -PathType Leaf) -or -not (Test-Path -LiteralPath $settings.WorkspaceRoot -PathType Container)) {
+if (-not $settings.NodeExecutable -or -not (Test-Path -LiteralPath $settings.NodeExecutable -PathType Leaf) -or -not (Test-Path -LiteralPath $settings.WorkspaceRoot -PathType Container)) {
     throw 'The configured runtime or workspace is unavailable. Run Setup.cmd again.'
 }
 $prepared = Invoke-AwxOperation $settings $ConfigPath 'prepare'

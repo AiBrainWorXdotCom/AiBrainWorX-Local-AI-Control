@@ -20,6 +20,9 @@ $Stdout = Join-Path $settings.StateRoot 'logs\harness-stdout.log'
 $Stderr = Join-Path $settings.StateRoot 'logs\harness-stderr.log'
 
 function Get-HarnessProcess {
+    # Quick Start installs skip the optional npm clients, so HarnessEntry can be
+    # empty. Contains('') would match every node process on the port.
+    if (-not $Entry) { return @() }
     @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object {
         $_.ExecutablePath -eq $Node -and $_.CommandLine -and
         $_.CommandLine.Contains($Entry) -and $_.CommandLine -match ('(?:^|\s)--port\s+'+[regex]::Escape([string]$HarnessPort)+'(?:\s|$)')
@@ -37,6 +40,7 @@ function Test-HarnessPort {
 }
 
 function Get-HarnessStatus {
+    if (-not $Entry) { return 'Not installed - rerun Setup.cmd and accept the optional DeepSeek Harness client.' }
     if (@(Get-HarnessProcess).Count -eq 0) {
         if (Test-HarnessPort) { return ('Port {0} belongs to another process. Start is blocked.' -f $HarnessPort) }
         return 'Stopped - click Start Harness when needed.'
@@ -64,6 +68,7 @@ function Start-Harness {
         if (-not $held) { throw 'Another Harness start is in progress.' }
         if (@(Get-HarnessProcess).Count -gt 0) { return (Get-HarnessStatus) }
         if (Test-HarnessPort) { throw ('Port {0} is already occupied. No second server was started.' -f $HarnessPort) }
+        if (-not $Entry -or -not $Node) { throw 'DeepSeek Harness is not installed. Rerun Setup.cmd and accept the optional npm coding clients.' }
         $prepared = Invoke-AwxOperation $settings $ConfigPath 'prepare'
         Start-AwxService $settings $ConfigPath
         foreach ($file in @($Node,$Entry,$Python,$Bridge)) {

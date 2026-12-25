@@ -531,7 +531,7 @@ const PANELS = {
   sys_telemetry:   { title: 'Host CPU / RAM / Storage',  group: 'Monitor & Telemetry', desc: 'Live CPU load, 32 GB RAM & NVMe/USB drive free space' },
   h3_handoff:      { title: 'MiniMax H3 GPU Handoff',    group: 'Monitor & Telemetry', desc: 'ComfyUI 8191/8192 queues, dual-GPU lock & Free VRAM' },
   models_cfg:      { title: 'Models & Multi-GPU Config', group: 'Models & Library',  desc: 'Switch 6 backends, add model folders, browse weights, set GPU split' },
-  model_library:   { title: 'Model & Repo Library',      group: 'Models & Library',  desc: '178 verified models, 42 GitHub repos, live HF/GitHub search, hardware-fit badges & 1-click installer', grow: true },
+  model_library:   { title: 'Model & Repo Library',      group: 'Models & Library',  desc: '180 verified models, 44 GitHub repos, live HF/GitHub search, hardware-fit badges & 1-click installer', grow: true },
   local_settings:  { title: 'Local Model Folders & Paths', group: 'Settings & Updates', desc: 'Add/remove ModelRoots folders, engine executables & H3 paths' },
   profiles_prompts:{ title: 'Profiles, Prompts & Bridges', group: 'Settings & Updates', desc: 'Project profiles, prompt presets, sampling, Blender/Unreal/Android bridges', grow: true },
   update_center:   { title: 'Update Center',             group: 'Settings & Updates', desc: 'Read-only version checks for launcher, runtimes, models, skills & plugins', grow: true },
@@ -990,19 +990,79 @@ function hydrateAllPanels(savedOcFrame=null) {
 
 // OPENCODE REMOTE & LOCAL MODEL TELEMETRY
 function fmtTok(n) {
+  if (n == null) return '—';
   const v = Number(n || 0);
   if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
   if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
   return String(v);
 }
 
+function cloudTarget() {
+  const run = S.benchData?.run;
+  if (run?.state === 'running') return ['openrouter','opencode'].includes(run.backend) ? run.backend + '/' + run.modelId : '';
+  if (S.modelLoad || S.quickUserPicked) return '';
+  if (S.monitorTarget === 'local') return '';
+  if (S.monitorTarget) return S.monitorTarget;
+  const latest = S.ocTele?.latest;
+  if (['openrouter','opencode'].includes(latest?.provider)) return latest.provider + '/' + latest.modelId;
+  return '';
+}
+
+function cloudRows(target) {
+  return (S.ocTele?.responses || []).filter(row => row.provider + '/' + row.modelId === target);
+}
+
+function targetLabel() {
+  const model = S.overview?.state?.active?.model;
+  if (S.modelLoad) return S.modelLoad.label;
+  if (S.quickUserPicked) return S.quickModels?.models?.[S.quickSelIdx]?.modelId || 'Select model';
+  return cloudTarget() || (model ? model.backend + '/' + model.modelId : 'Local model');
+}
+
+function refreshTarget() {
+  updateHudBar();
+  renderRuntimePanel();
+  renderBasaltEnginePanel();
+  renderBasaltRequestsPanel();
+  renderBasaltLogsPanel();
+  renderOpenCodeTelePanel();
+  if ($('benchLive')) updateBenchmarkLive();
+}
+
+async function loadCloudModels() {
+  if (S.cloudModels || S.loadingCatalog) return;
+  S.loadingCatalog = true;
+  try {
+    S.cloudModels = (await api('/api/opencode/cloud-models')).models || [];
+    renderRuntimePanel();
+  } catch (error) { toast(error.message, 'err'); }
+  finally { S.loadingCatalog = false; }
+}
+
+function applyChatTelemetry(data) {
+  const previous = S.ocTele?.latest;
+  const next = data.latest;
+  // A local process can stay resident while OpenCode uses another provider.
+  // Keep a manual preview until OpenCode reports a new chat turn or model.
+  const changed = previous && next?.provider && next.modelId && (
+    next.id !== previous.id || next.provider !== previous.provider ||
+    next.modelId !== previous.modelId || next.updatedMs > previous.updatedMs);
+  S.ocTele = data;
+  if (changed && !S.modelLoad && S.benchData?.run?.state !== 'running') {
+    S.quickUserPicked = false;
+    S.monitorTarget = '';
+    S.expandedReq = null;
+  }
+}
+
 async function pollOpenCodeTele() {
   if (document.visibilityState !== 'visible') return;
-  if (!$('wbody-opencode_tele')) return;
+  if (S.readingSessions) return;
+  S.readingSessions = true;
   try {
-    S.ocTele = await api('/api/opencode/telemetry');
-    renderOpenCodeTelePanel();
-  } catch {}
+    applyChatTelemetry(await api('/api/opencode/telemetry'));
+    refreshTarget();
+  } catch (error) { console.warn('OpenCode telemetry refresh failed', error.message); } finally { S.readingSessions = false; }
 }
 
 function renderOpenCodeTelePanel() {
@@ -1014,40 +1074,48 @@ function renderOpenCodeTelePanel() {
     pollOpenCodeTele();
     return;
   }
-  const lat = d.latest;
-  const tot = d.totals || {};
-  const tools = d.tools || {};
-  const models = d.models || [];
+  const target = cloudTarget();
+  const localId = S.overview?.state?.active?.model?.modelId;
+  const rows = target ? cloudRows(target) : S.quickUserPicked || S.modelLoad ? [] :
+    (d.responses || []).filter(r => !r.isRemote && r.modelId === localId);
+  // The router's "current" alias can refer to different models across turns.
+  // Use the captured request identity rather than relabeling old sessions.
+  if (!target && !S.quickUserPicked && !S.modelLoad && S.overview?.model?.state === 'running') {
+    for (const r of S.monitorData?.records || []) {
+      if (r.requestedModel !== localId || r.http_status !== 200) continue;
+      const usage = r.usage || {};
+      rows.push({provider:'Local router',modelId:localId,updatedMs:r.ts,
+        effectiveTps:r.timings?.predicted_per_second,durationS:r.wallclock_s,
+        inputTokens:usage.prompt_tokens,outputTokens:usage.completion_tokens,
+        reasoningTokens:usage.completion_tokens_details?.reasoning_tokens,
+        cacheReadTokens:usage.prompt_tokens_details?.cached_tokens,finish:'completed'});
+    }
+    rows.sort((a,b)=>b.updatedMs-a.updatedMs);
+  }
+  const lat = rows[0];
+  const tot = lat || {};
   if ($('wled-opencode_tele')) $('wled-opencode_tele').className = 'led ' + (lat ? (lat.isRemote ? 'cyan' : 'green') : '');
   if ($('wsub-opencode_tele')) $('wsub-opencode_tele').textContent = lat ? `${lat.isRemote ? 'REMOTE' : 'LOCAL'} · ${lat.modelId}` : 'IDLE';
 
   const tps = lat && lat.effectiveTps != null ? Number(lat.effectiveTps).toFixed(1) : '--';
   const dur = lat && lat.durationS != null ? lat.durationS + 's' : '--';
-  const costStr = '$' + Number(tot.cost || 0).toFixed(2);
+  const costStr = tot.cost == null ? '—' : '$' + Number(tot.cost).toFixed(6);
   body.innerHTML = `
     ${lat ? `
       <div class="row between" style="margin-bottom:5px;">
         <span class="mono" style="font-size:12.5px;font-weight:700;">${esc(lat.provider)}/${esc(lat.modelId)}</span>
-        <span class="badge ${lat.isRemote ? '' : 'green'}">${lat.isRemote ? 'REMOTE CLOUD' : 'LOCAL'}</span>
+        <span class="badge ${lat.isRemote ? '' : 'green'}">${(lat.kind || (lat.isRemote ? 'cloud' : 'local')).toUpperCase()}</span>
       </div>
       <div class="kpi-grid">
-        <div class="kpi"><div class="kpi-lbl">Last Eff. Speed</div><div class="kpi-val hero ${lat.isRemote?'cyan':'green'}">${tps}<span class="kpi-unit">tok/s</span></div></div>
-        <div class="kpi"><div class="kpi-lbl">Turn Latency / Tools</div><div class="kpi-val">${dur} <span class="kpi-unit">· ${tools.successPct ?? 100}% ok</span></div></div>
+        <div class="kpi"><div class="kpi-lbl">Response speed</div><div class="kpi-val hero ${lat.isRemote?'cyan':'green'}">${tps}<span class="kpi-unit">tok/s</span></div></div>
+        <div class="kpi"><div class="kpi-lbl">Response time</div><div class="kpi-val">${dur} <span class="kpi-unit">· ${esc(lat.finish || '')}</span></div></div>
       </div>
       <div class="row between mono" style="font-size:11.5px;margin-bottom:5px;color:var(--muted);">
         <span>IN <strong style="color:var(--text);">${fmtTok(lat.inputTokens)}</strong> · OUT <strong style="color:var(--text);">${fmtTok(lat.outputTokens)}</strong> · THINK <strong style="color:var(--cyan);">${fmtTok(lat.reasoningTokens)}</strong></span>
-        <span>TODAY: <strong style="color:var(--emerald);">${fmtTok(tot.cacheReadTokens)}</strong> cached · <strong>${costStr}</strong></span>
+        <span>THIS RESPONSE · <strong style="color:var(--emerald);">${fmtTok(tot.cacheReadTokens)}</strong> cached · <strong>${costStr}</strong></span>
       </div>
-    ` : '<div class="muted mono" style="font-size:12px;margin-bottom:6px;">No active OpenCode session yet.</div>'}
-    ${models.length ? `
-      <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        ${models.slice(0, 4).map(m => `
-          <span class="badge ${m.isRemote ? '' : 'green'}" style="text-transform:none;font-size:10.5px;">
-            ${m.isRemote ? 'CLOUD' : 'LOCAL'} ${esc(m.modelId)} · ${m.steps}st · ${fmtTok(m.outputTokens + m.reasoningTokens)}t
-          </span>
-        `).join('')}
-      </div>
-    ` : ''}
+    ` : `<div class="muted mono" style="overflow-wrap:anywhere">Waiting for an OpenCode response from ${esc(targetLabel())}</div>`}
+    ${rows.slice(1,6).map(r => `<div class="row between mono"><span>${esc(new Date(r.updatedMs).toLocaleTimeString())}</span><span>${r.effectiveTps ?? '—'} tok/s · ${fmtTok(r.outputTokens)} output</span></div>`).join('')}
   `;
 }
 
@@ -1073,6 +1141,7 @@ function renderBenchmarkPanel() {
   const suites = S.benchData.suites || [];
   body.innerHTML = `
     <div class="sub-card" style="padding:10px 12px;" id="benchControls">
+      <div class="mono" id="benchTarget" style="color:var(--cyan);margin-bottom:8px"></div>
       <div class="pills" id="benchSuitePills" style="margin-bottom:8px;">
         ${suites.map(s => `<button class="pill ${s.id === S.benchSuite ? 'active' : ''}" data-bsuite="${esc(s.id)}" style="padding:5px 10px;font-size:12px;">${esc(s.name.split(' (')[0])} <span class="muted">(${s.items})</span></button>`).join('')}
       </div>
@@ -1100,7 +1169,10 @@ function renderBenchmarkPanel() {
     try {
       const suitesList = (S.benchData && S.benchData.suites) || [];
       const cur = suitesList.find(s => s.id === S.benchSuite) || {};
-      S.benchData = await api('/api/benchmark/start', 'POST', { suiteId: S.benchSuite, contextTokens: S.benchCtx });
+      const target = cloudTarget();
+      if (target && !confirm('Run ' + cur.items + ' benchmark prompts through ' + target + '? Provider charges may apply.')) return;
+      S.benchData = await api('/api/benchmark/start', 'POST', { suiteId: S.benchSuite, contextTokens: S.benchCtx,
+        cloudTarget: target, confirmedTarget: target });
       updateBenchmarkLive();
       toast('Started live benchmark: ' + (cur.name || S.benchSuite));
     } catch (e) { toast(e.message, 'err'); }
@@ -1116,21 +1188,24 @@ function updateBenchmarkLive() {
   const live = $('benchLive');
   if (!live || !S.benchData) return;
   const suites = S.benchData.suites || [];
-  const run = S.benchData.run;
+  const latest = S.benchData.run;
+  const run = latest && (latest.state === 'running' || latest.backend + '/' + latest.modelId === targetLabel()) ? latest : null;
   const hist = S.benchData.history || [];
   const running = !!(run && run.state === 'running');
   const curSuite = suites.find(s => s.id === S.benchSuite) || suites[0] || {};
 
-  if ($('benchDesc')) $('benchDesc').innerHTML = `${esc(curSuite.description || '')} <span class="mono" style="color:var(--cyan);">Local Mini-Suite (deterministic grading).</span>`;
+  const ready = !!cloudTarget() || (!S.quickUserPicked && !S.modelLoad && S.overview?.model?.state === 'running');
+  if ($('benchTarget')) $('benchTarget').textContent = 'Benchmark target · ' + targetLabel() + (cloudTarget() ? ' · Cloud · effective tok/s' : ready ? '' : ' · Start local model first');
+  if ($('benchDesc')) $('benchDesc').innerHTML = `${esc(curSuite.description || '')} <span class="mono" style="color:var(--cyan);">Mini-Suite (deterministic grading).</span>`;
   if ($('benchCtxSel')) { $('benchCtxSel').style.display = curSuite.supportsContext ? 'block' : 'none'; $('benchCtxSel').disabled = running; }
-  if ($('btnBenchStart')) { $('btnBenchStart').disabled = running; $('btnBenchStart').textContent = running ? 'Running...' : 'Run Benchmark'; }
+  if ($('btnBenchStart')) { $('btnBenchStart').disabled = running || !ready; $('btnBenchStart').textContent = running ? 'Running...' : 'Run Benchmark'; }
   if ($('btnBenchStop')) $('btnBenchStop').disabled = !running;
   document.querySelectorAll('[data-bsuite]').forEach(b => { b.disabled = running; b.style.opacity = running ? '0.55' : '1'; });
 
   if ($('wled-benchmark')) $('wled-benchmark').className = 'led ' + (running ? 'amber' : (run && run.state === 'completed' ? 'green' : 'cyan'));
-  if ($('wsub-benchmark')) $('wsub-benchmark').textContent = running ? `RUNNING ${run.completed}/${run.total}` : (run ? `${run.scorePct}% · ${run.avgTps} T/S` : 'READY');
+  if ($('wsub-benchmark')) $('wsub-benchmark').textContent = running ? `RUNNING ${run.completed}/${run.total}` : run?.state === 'error' ? 'ERROR' : (run ? `${run.scorePct}% · ${run.avgTps} T/S` : 'READY');
 
-  const scoreStr = run ? `${run.scorePct}%` : '--%';
+  const scoreStr = run?.state === 'error' && !run.completed ? '—' : run ? `${run.scorePct}%` : '--%';
   const tpsVal = run ? (running && run.liveTps ? run.liveTps : run.avgTps) : null;
   const tpsStr = tpsVal != null && tpsVal > 0 ? Number(tpsVal).toFixed(1) : '--';
   const ttftVal = run ? (running && run.liveTtftS != null ? run.liveTtftS : run.avgTtftS) : null;
@@ -1141,7 +1216,7 @@ function updateBenchmarkLive() {
   live.innerHTML = `
     <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
       <div class="kpi"><div class="kpi-lbl">Score</div><div class="kpi-val hero green" style="font-size:34px;">${scoreStr}</div></div>
-      <div class="kpi"><div class="kpi-lbl">${running ? 'Live Decode' : 'Avg Decode'}</div><div class="kpi-val hero cyan" style="font-size:34px;">${tpsStr}<span class="kpi-unit">tok/s</span></div></div>
+      <div class="kpi"><div class="kpi-lbl">${cloudTarget() ? 'Effective speed' : running ? 'Live Decode' : 'Avg Decode'}</div><div class="kpi-val hero cyan" style="font-size:34px;">${tpsStr}<span class="kpi-unit">tok/s</span></div></div>
       <div class="kpi"><div class="kpi-lbl">Passed</div><div class="kpi-val" style="font-size:26px;">${passStr}</div></div>
       <div class="kpi"><div class="kpi-lbl">TTFT / Time</div><div class="kpi-val" style="font-size:22px;">${ttftStr} <span class="kpi-unit">${run ? run.elapsedS + 's' : ''}</span></div></div>
     </div>
@@ -1163,7 +1238,7 @@ function updateBenchmarkLive() {
             ${run.results.map(r => `
               <div class="row between mono" style="padding:6px 9px;background:#070c13;border:1px solid ${r.passed?'rgba(0,245,155,.3)':'rgba(255,85,102,.35)'};border-radius:3px;font-size:12px;">
                 <span><strong style="color:${r.passed?'var(--emerald)':'var(--red)'};">${r.passed?'[PASS]':'[FAIL]'}</strong> ${esc(r.title)} <span class="muted">— ${esc(r.note)}</span></span>
-                <span><strong style="color:var(--cyan);">${r.tps} t/s</strong> <span class="muted">· TTFT ${r.ttftS}s · ${r.outTokens}t</span></span>
+                <span><strong style="color:var(--cyan);">${r.tps} t/s</strong> <span class="muted">· TTFT ${r.ttftS == null ? '—' : r.ttftS+'s'} · ${r.outTokens}t</span></span>
               </div>
             `).join('')}
           </div>
@@ -1173,7 +1248,7 @@ function updateBenchmarkLive() {
 
     <div class="sub-card">
       <div class="row between" style="margin-bottom:6px;">
-        <span class="mono" style="font-size:12px;font-weight:700;color:var(--cyan);">LOCAL MODEL LEADERBOARD (${hist.length} RUNS)</span>
+        <span class="mono" style="font-size:12px;font-weight:700;color:var(--cyan);">ALL MODELS · LEADERBOARD (${hist.length} RUNS)</span>
         ${hist.length ? '<button class="hud-btn" id="btnBenchClear" style="padding:3px 8px;">Clear History</button>' : ''}
       </div>
       ${hist.length ? `
@@ -1182,11 +1257,11 @@ function updateBenchmarkLive() {
           <tbody>
             ${hist.slice(0, 12).map(h => `
               <tr>
-                <td class="mono" style="font-weight:600;">${esc(h.modelId)}</td>
+                <td class="mono" style="font-weight:600;">${esc(h.backend)}/${esc(h.modelId)}</td>
                 <td>${esc(h.suiteName.split(' (')[0])}</td>
                 <td class="mono"><strong style="color:${h.scorePct>=80?'var(--emerald)':(h.scorePct>=50?'var(--amber)':'var(--red)')};">${h.scorePct}%</strong> (${h.passed}/${h.total})</td>
                 <td class="mono" style="color:var(--cyan);font-weight:700;">${h.avgTps} t/s</td>
-                <td class="mono muted">${h.avgTtftS}s</td>
+                <td class="mono muted">${h.avgTtftS == null ? '—' : h.avgTtftS+'s'}</td>
                 <td class="mono muted">${esc(h.timestamp)}</td>
               </tr>
             `).join('')}
@@ -1266,7 +1341,10 @@ async function connectOpenCode(forcePair=false) {
 async function refreshQuickModels() {
   try {
     S.quickModels = await api('/api/models/local-quick');
-    if (S.quickSelIdx >= (S.quickModels.models || []).length) S.quickSelIdx = 0;
+    if (S.quickSelIdx >= (S.quickModels.models || []).length) {
+      S.quickSelIdx = -1;
+      S.quickUserPicked = false;
+    }
     renderRuntimePanel();
     if ($('lsQuickBanner')) renderLocalSettingsPanel();
   } catch {}
@@ -1306,7 +1384,10 @@ function _fmtElapsed(ms) {
 }
 
 function beginModelTransition(kind, label) {
+  S.monitorTarget = 'local';
+  S.quickUserPicked = false;
   const v = _totalVramGb();
+  S.logsData = null;
   S.modelError = '';
   S.modelLoad = {
     kind,
@@ -1316,35 +1397,40 @@ function beginModelTransition(kind, label) {
     lastLog: kind === 'starting' ? 'Spawning local inference server & loading weights into VRAM...' : 'Stopping local inference server & releasing VRAM...',
     pct: null,
   };
-  updateHudBar();
-  renderRuntimePanel();
+  refreshTarget();
 }
 
 // 2. MODEL & OPENCODE RUNTIME CONTROL
 function renderRuntimePanel() {
   const body = $('wbody-runtime');
   if (!body) return;
+  if (document.activeElement?.id === 'monitorTarget') return;
   if ($('deckProfileSel') && document.activeElement === $('deckProfileSel')) return;
-  if ($('deckQuickModelSel') && document.activeElement === $('deckQuickModelSel')) return;
+  if (!S.modelLoad && document.activeElement?.id === 'deckQuickModelSel') return;
   if (!S.overview) { body.innerHTML = '<div class="muted mono">Initializing control state...</div>'; return; }
   const st = S.overview.state;
   const active = st.active;
   const m = S.overview.model || {};
   const oc = S.overview.opencode || {};
   const serverPhase = m.state || (m.ready ? 'running' : 'stopped');
-  const isLocalStarting = !!(S.modelLoad && S.modelLoad.kind === 'starting' && serverPhase !== 'running' && serverPhase !== 'error' && serverPhase !== 'conflict');
+  const isLocalStarting = S.modelLoad?.kind === 'starting' && serverPhase !== 'running';
   const isLocalStopping = !!(S.modelLoad && S.modelLoad.kind === 'stopping' && serverPhase !== 'stopped');
   const phase = isLocalStarting ? 'starting' : (isLocalStopping ? 'stopping' : serverPhase);
-  const managed = (active.model.backend === 'strata') || (['basalt','llamacpp'].includes(active.model.backend) && m.managed !== false);
+  const managed = !!S.modelLoad || (active.model.backend === 'strata') || (['basalt','llamacpp'].includes(active.model.backend) && m.managed !== false);
   const badgeCls = phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'conflict' || phase === 'error' ? 'red' : ''));
 
   if ($('wled-runtime')) $('wled-runtime').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' || phase === 'stopping' ? 'amber' : (phase === 'error' || phase === 'conflict' ? 'red' : 'cyan')));
-  if ($('wsub-runtime')) $('wsub-runtime').textContent = `${active.model.backend.toUpperCase()} · ${phase.toUpperCase()}`;
+  if ($('wsub-runtime')) $('wsub-runtime').textContent = phase === 'stopped' ? 'LOCAL · STOPPED' : phase.toUpperCase();
   if ($('ocActiveRouteBadge')) {
     const ab = $('ocActiveRouteBadge');
     ab.style.display = 'inline-block';
     ab.className = 'badge ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : ''));
-    ab.textContent = `ACTIVE → ${active.model.modelId}`;
+    const chat = S.ocTele?.latest;
+    ab.textContent = chat ? 'Last chat · ' + (chat.provider === 'aibrainworx-active' ? 'Local router' : chat.provider + '/' + chat.modelId) : 'Waiting for OpenCode';
+    ab.style.maxWidth = '55%';
+    ab.style.textTransform = 'none';
+    ab.title = ab.textContent;
+    ab.className = 'badge ' + (chat?.isRemote ? 'cyan' : 'green');
   }
 
   const qm = S.quickModels || { models: [], modelRoots: [], needsFolder: false };
@@ -1352,9 +1438,10 @@ function renderRuntimePanel() {
   const isPlaceholder = !active.model.modelId || active.model.modelId === 'configure-in-webui' || (!managed && phase !== 'running');
   const v = _totalVramGb();
 
+  if (!['starting','stopping'].includes(phase)) S.phaseStart = null;
   let progressHtml = '';
   if (phase === 'starting' || phase === 'stopping') {
-    const startedAt = (S.modelLoad && S.modelLoad.startedAt) || Date.now();
+    const startedAt = S.modelLoad?.startedAt || (S.phaseStart ??= Date.now());
     const elapsed = _fmtElapsed(Date.now() - startedAt);
     const parsedLog = _parseLoadLog(S.logsData);
     const logLine = parsedLog.lastLog || (S.modelLoad && S.modelLoad.lastLog) || (phase === 'starting' ? 'Loading model weights into GPU VRAM (first load can take 15–90s)...' : 'Stopping server process...');
@@ -1365,11 +1452,11 @@ function renderRuntimePanel() {
       <div class="load-box ${phase === 'stopping' ? 'stopping' : ''}">
         <div class="row between">
           <span class="mono" style="font-size:11px;font-weight:700;color:${phase === 'stopping' ? 'var(--red)' : 'var(--amber)'};">
-            ● ${phase === 'stopping' ? 'STOPPING MODEL...' : 'LOADING WEIGHTS INTO VRAM...'}
+            ● ${phase === 'stopping' ? 'STOPPING MODEL...' : 'LOADING MODEL…'}
           </span>
           <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--text);">${elapsed}${pct != null ? ` · ${pct}%` : ''}</span>
         </div>
-        <div class="load-track">
+        <div class="load-track" role="progressbar" aria-label="Local model" ${pct == null ? '' : 'aria-valuenow="'+pct+'"'}>
           ${pct != null ? `<div class="load-fill det" style="width:${pct}%"></div>` : `<div class="load-fill indet"></div>`}
         </div>
         <div class="row between" style="gap:6px;">
@@ -1399,7 +1486,7 @@ function renderRuntimePanel() {
     const aPath = String(active.model.modelPath || active.model.configPath || '').toLowerCase();
     const aId = String(active.model.modelId || '').toLowerCase();
     activeQuickIdx = qList.findIndex(it => (aPath && String(it.modelPath || it.configPath || '').toLowerCase() === aPath) || (aId && String(it.modelId || '').toLowerCase() === aId && it.backend === active.model.backend));
-    if (!S.quickUserPicked && activeQuickIdx >= 0) S.quickSelIdx = activeQuickIdx;
+    if (!S.quickUserPicked) S.quickSelIdx = activeQuickIdx;
   }
   if (phase !== 'running' && phase !== 'starting' && phase !== 'stopping') {
     if (!qList.length) {
@@ -1419,26 +1506,18 @@ function renderRuntimePanel() {
     } else {
       const selIdx = Math.min(S.quickSelIdx || 0, qList.length - 1);
       const chosen = qList[selIdx];
-      const sameAsActive = selIdx === activeQuickIdx;
+      const sameAsActive = selIdx < 0 || selIdx === activeQuickIdx;
       quickHtml = `
-        <div class="qpick-box">
-          <div class="row between" style="margin-bottom:4px;">
-            <span class="mono" style="font-size:10.5px;color:var(--cyan);font-weight:700;">LOCAL MODELS (${qList.length} FOUND)</span>
-            <button class="hud-btn" id="btnDeckAddFolder" style="padding:2px 6px;font-size:10px;">+ Folder</button>
-          </div>
-          <div class="row" style="gap:5px;flex-wrap:nowrap;">
-            <select id="deckQuickModelSel" style="flex:1;min-width:0;padding:5px 7px;font-size:11.5px;">
-              ${qList.map((it, idx) => `<option value="${idx}" ${idx === selIdx ? 'selected' : ''}>[${it.backend.toUpperCase()}] ${esc(it.modelId)}${it.sizeGb ? ` (${it.sizeGb} GB)` : ''}</option>`).join('')}
-            </select>
-            <button class="hud-btn primary" id="btnDeckQuickLoad" style="padding:5px 10px;white-space:nowrap;">${sameAsActive ? '&#9654; Start Model' : '&#9654; Load &amp; Start'}</button>
-          </div>
-          ${chosen && !chosen.hasExecutable ? `
+        <div class="row between" style="margin:5px 0;">
+          <button class="hud-btn" id="btnDeckAddFolder">+ Folder</button>
+          ${cloudTarget() ? '' : `<button class="hud-btn primary" id="btnDeckQuickLoad" ${sameAsActive && !m.canStart ? 'disabled' : ''}>&#9654; Start Model</button>`}
+        </div>
+          ${!cloudTarget() && chosen && !chosen.hasExecutable ? `
             <div class="row between" style="margin-top:5px;gap:5px;">
               <span class="mono" style="font-size:10.5px;color:var(--amber);">Need ${chosen.backend === 'basalt' ? 'basalt-server' : 'llama-server'} binary once:</span>
               <button class="hud-btn" id="btnDeckPickExe" style="padding:2px 7px;font-size:10.5px;">Browse Server .exe</button>
             </div>
           ` : ''}
-        </div>
       `;
     }
   }
@@ -1455,22 +1534,39 @@ function renderRuntimePanel() {
     </div>
   ` : '';
 
-  const showTopStartBtn = !hasQuickPicker && phase === 'stopped' && managed && m.canStart;
-  const showTopStopBtn = (phase === 'running' || phase === 'starting' || phase === 'conflict') && managed && m.canStop;
+  const remote = cloudTarget();
+  const catalog = [...new Set([remote, ...(S.cloudModels || [])].filter(Boolean))];
+  const showTopStartBtn = !remote && !hasQuickPicker && phase === 'stopped' && managed && m.canStart;
+  const showTopStopBtn = (phase === 'running' || phase === 'starting' || phase === 'conflict') && managed && (m.canStop || phase === 'starting');
   const mcpCount = (oc.mcpServers || []).length;
   body.innerHTML = `
     <div class="sub-card">
       <div class="row between" style="margin-bottom:6px;flex-wrap:nowrap;gap:6px;">
-        <span class="mono" title="${esc(active.model.modelId)}" style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;">${esc(active.model.modelId)}</span>
+        <span class="mono" title="${esc(active.model.modelId)}" style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;">${esc(S.modelLoad?.label || (phase === 'stopped' ? 'Local server' : active.model.modelId))}</span>
         <span class="badge ${badgeCls}" style="flex-shrink:0;">${esc(phase)}</span>
+        ${showTopStopBtn || phase === 'stopping' ? `<button class="hud-btn danger" id="btnDeckStop" ${phase === 'stopping' || !m.canStop ? 'disabled' : ''}>&#9632; Stop Local</button>` : ''}
       </div>
       <div class="row" style="margin-bottom:6px;gap:5px;">
         ${showTopStartBtn ? `<button class="hud-btn primary" id="btnDeckStart">&#9654; Start Model</button>` : ''}
-        ${showTopStopBtn ? `<button class="hud-btn danger" id="btnDeckStop" ${phase === 'stopping' ? 'disabled' : ''}>&#9632; Stop Model</button>` : ''}
+
         <button class="hud-btn ${isPlaceholder ? 'active' : ''}" data-dock-panel="models_cfg" data-dock-zone="main">Config</button>
         <select id="deckProfileSel" style="flex:1;min-width:105px;padding:4px 7px;font-size:12px;">${(st.profiles || []).map(p => `<option value="${esc(p.id)}" ${p.id === st.activeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       </div>
       ${progressHtml}
+      <div class="row" style="margin:6px 0">
+        <label for="monitorTarget" class="mono" title="Preview a model for telemetry and benchmarks. New OpenCode chat activity resumes tracking.">Monitor</label>
+        <select id="monitorTarget" style="flex:1;min-width:120px" ${S.modelLoad || phase === 'starting' || phase === 'stopping' || S.benchData?.run?.state === 'running' ? 'disabled' : ''}>
+          <option value="">Follow OpenCode</option>
+          <optgroup label="Local models">
+            ${activeQuickIdx < 0 || !hasQuickPicker ? `<option value="local" ${m.missingWeights ? 'disabled' : ''}>${esc(active.model.modelId)}${m.missingWeights ? ' · missing weights' : ''}</option>` : ''}
+            ${hasQuickPicker ? qList.map((it,idx) => `<option value="file-${idx}">[${esc(it.backend)}] ${esc(it.modelId)}</option>`).join('') : ''}
+          </optgroup>
+          <optgroup label="Cloud · monitor &amp; benchmark">
+          ${catalog.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join('')}
+          </optgroup>
+        </select>
+      </div>
+      <div class="mono" style="color:var(--cyan);overflow-wrap:anywhere;margin-bottom:6px">${esc(targetLabel())}</div>
       ${installBannerHtml}
       ${quickHtml}
       ${(!managed && phase === 'stopped' && !qList.length) ? `<div class="muted mono" style="font-size:10.5px;margin-bottom:5px;">External backend (${esc(active.model.backend)}): start in its own app or add a local folder above.</div>` : ''}
@@ -1502,13 +1598,8 @@ function renderRuntimePanel() {
       renderModelsCfgPanel();
     } catch (err) { toast(err.message, 'err'); }
   });
-  if ($('deckQuickModelSel')) $('deckQuickModelSel').addEventListener('change', (e) => {
-    S.quickSelIdx = Number(e.target.value) || 0;
-    S.quickUserPicked = true;
-    renderRuntimePanel();
-  });
   if ($('btnDeckPickExe')) $('btnDeckPickExe').addEventListener('click', async () => {
-    const chosen = qList[Math.min(S.quickSelIdx || 0, qList.length - 1)];
+    const chosen = qList[S.quickSelIdx];
     if (!chosen) return;
     try {
       const p = await browsePath('file', 'exe', `Select ${chosen.backend === 'basalt' ? 'basalt-server' : 'llama-server'} executable`);
@@ -1521,8 +1612,14 @@ function renderRuntimePanel() {
     } catch (err) { toast(err.message, 'err'); }
   });
   if ($('btnDeckQuickLoad')) $('btnDeckQuickLoad').addEventListener('click', async () => {
-    const chosen = qList[Math.min(S.quickSelIdx || 0, qList.length - 1)];
-    if (!chosen) return;
+    const chosen = qList[S.quickSelIdx];
+    if (!chosen || S.quickSelIdx === activeQuickIdx) {
+      beginModelTransition('starting', active.model.modelId);
+      try { await api('/api/model/start', 'POST', {}); }
+      catch (err) { S.modelLoad = null; S.modelError = err.message; toast(err.message, 'err'); }
+      await refreshOverview(true);
+      return;
+    }
     try {
       let exe = chosen.executablePath || '';
       if (!chosen.hasExecutable && (chosen.backend === 'basalt' || chosen.backend === 'llamacpp')) {
@@ -1531,7 +1628,10 @@ function renderRuntimePanel() {
         exe = picked;
       }
       beginModelTransition('starting', chosen.modelId);
+      const transition = S.modelLoad;
+      transition.pending = true;
       const r = await api('/api/model/quick-load', 'POST', { ...chosen, executablePath: exe, autoStart: true });
+      transition.pending = false;
       if (r.needsExecutable) {
         S.modelLoad = null;
         S.modelError = r.message || 'Select the server executable first.';
@@ -1551,6 +1651,17 @@ function renderRuntimePanel() {
     }
   });
 
+  $('monitorTarget').value = S.monitorTarget === 'local' && hasQuickPicker && S.quickSelIdx >= 0
+    ? 'file-' + S.quickSelIdx : S.monitorTarget || '';
+  $('monitorTarget').onchange = e => {
+    const file = e.target.value.startsWith('file-');
+    S.monitorTarget = file ? 'local' : e.target.value;
+    S.modelError = '';
+    if (file) S.quickSelIdx = Number(e.target.value.slice(5));
+    S.quickUserPicked = file && S.quickSelIdx !== activeQuickIdx;
+    e.target.blur();
+    refreshTarget();
+  };
   $('btnOcSyncDeck').addEventListener('click', syncAgents);
   $('deckProfileSel').addEventListener('change', async (e) => {
     try { await api('/api/profile/switch', 'POST', { id: e.target.value }); toast('Profile switched.'); refreshOverview(true); }
@@ -1639,6 +1750,31 @@ function renderGpuMatrixPanel() {
 function renderBasaltEnginePanel() {
   const body = $('wbody-basalt_engine');
   if (!body) return;
+  const target = cloudTarget();
+  if (S.quickUserPicked || S.modelLoad) {
+    $('wled-basalt_engine').className = 'led ' + (S.modelLoad ? 'amber' : '');
+    $('wtitle-basalt_engine').textContent = 'Model Monitor';
+    $('wsub-basalt_engine').textContent = S.modelLoad?.kind || 'SELECTED';
+    body.textContent = targetLabel() + (S.modelLoad ? ' · ' + S.modelLoad.kind + ' · ' + _fmtElapsed(Date.now()-S.modelLoad.startedAt) : ' · Start to collect telemetry');
+    if (S.modelLoad) body.insertAdjacentHTML('beforeend','<div class="load-track" role="progressbar" aria-label="Model transition"><div class="load-fill indet"></div></div>');
+    return;
+  }
+  if (target) {
+    const rows = cloudRows(target), last = rows[0];
+    $('wtitle-basalt_engine').textContent = 'Response Monitor';
+    $('wsub-basalt_engine').textContent = target;
+    $('wled-basalt_engine').className = 'led cyan';
+    const metrics = [
+      ['Effective tok/s',last?.effectiveTps],['First token (s)',last?.ttftS],
+      ['Input tokens',last?.inputTokens],['Output tokens',last?.outputTokens],
+      ['Reasoning tokens',last?.reasoningTokens],['Cached tokens',last?.cacheReadTokens],
+      ['Response (s)',last?.durationS],['Reported cost ($)',last?.cost]
+    ];
+    body.innerHTML = `<div class="mono" style="overflow-wrap:anywhere">${esc(target)}</div>
+      <div class="muted">${last?.freeLimit ? 'HTTP 429 · Free usage limit reached' : last?.errorStatus ? 'HTTP '+Number(last.errorStatus)+' · Request failed' : last ? 'Last response · '+esc(new Date(last.updatedMs).toLocaleString()) : 'Waiting for the first response'}</div>
+      <div class="kpi-grid">${metrics.map(([label,value])=>`<div class="kpi"><div class="kpi-lbl">${label}</div><div class="kpi-val cyan">${value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:6})}</div></div>`).join('')}</div>`;
+    return;
+  }
   const eng = (S.telemetry && S.telemetry.engine) || (S.overview && S.overview.telemetry && S.overview.telemetry.engine) || {};
   const sum = eng.summary || {};
   const online = !!eng.online;
@@ -1716,7 +1852,19 @@ function renderBasaltEnginePanel() {
 function renderBasaltRequestsPanel() {
   const body = $('wbody-basalt_requests');
   if (!body) return;
-  const data = S.monitorData;
+  const target = cloudTarget();
+  if (S.quickUserPicked || S.modelLoad) {
+    $('wled-basalt_requests').className = 'led';
+    $('wtitle-basalt_requests').textContent = 'API Request Monitor';
+    $('wsub-basalt_requests').textContent = '';
+    body.textContent = 'Waiting for ' + targetLabel();
+    return;
+  }
+  const data = target ? {backend:target.split('/')[0], online:true, detail:target + ' · OpenCode response history',
+    records:cloudRows(target).map(r=>({id:r.id, model:r.modelId, backend:r.provider, status:r.finish,
+      path:new Date(r.updatedMs).toLocaleTimeString(), wallclock_s:r.durationS, first_token_s:r.ttftS,
+      usage:{prompt_tokens:r.inputTokens,completion_tokens:r.outputTokens,reasoning_tokens:r.reasoningTokens,cost:r.cost},
+      timings:{predicted_per_second:r.effectiveTps}}))} : S.monitorData;
   const recs = (data && data.records) || [];
   const bk = ((data && data.backend) || (S.overview && S.overview.state && S.overview.state.active && S.overview.state.active.model && S.overview.state.active.model.backend) || 'basalt').toLowerCase();
   const monTitles = { basalt: 'Basalt API Request Monitor', llamacpp: 'llama.cpp API Request Monitor', strata: 'Strata API Request Monitor', ollama: 'Ollama API Request Monitor', lmstudio: 'LM Studio Request Monitor', compatible: 'Local API Request Monitor' };
@@ -1756,7 +1904,8 @@ function renderBasaltRequestsPanel() {
       </div>`;
     }).join('') : '<div class="muted mono" style="font-size:11px;">No recorded API requests yet. Send a prompt in OpenCode Studio or Direct Local Chat.</div>'}</div>
   `;
-  $('btnMonRefresh').addEventListener('click', pollBasaltMonitor);
+  $('btnMonRefresh').addEventListener('click', target ? pollOpenCodeTele : pollBasaltMonitor);
+  if (target) $('btnMonClear').hidden = true;
   $('btnMonClear').addEventListener('click', async () => {
     try { await api('/api/basalt/monitor/clear', 'POST', {}); toast('Cleared request monitor.'); pollBasaltMonitor(); }
     catch (e) { toast(e.message, 'err'); }
@@ -1772,7 +1921,15 @@ function renderBasaltRequestsPanel() {
 function renderBasaltLogsPanel() {
   const body = $('wbody-basalt_logs');
   if (!body) return;
-  const d = S.logsData || { lines: ['Waiting for engine log feed...'], source: 'none' };
+  const target = cloudTarget();
+  if (S.quickUserPicked) {
+    $('wtitle-basalt_logs').textContent = 'Engine Log';
+    $('wsub-basalt_logs').textContent = 'SELECTED';
+    body.textContent = 'Waiting for ' + targetLabel();
+    return;
+  }
+  $('wtitle-basalt_logs').textContent = target ? 'Response Log' : 'Engine Live Log Stream';
+  const d = target ? {source:target, lines:cloudRows(target).map(r=>new Date(r.updatedMs).toLocaleString()+' · '+r.finish+' · '+r.outputTokens+' output tokens')} : S.logsData || { lines: ['Waiting for engine log feed...'], source: 'none' };
   const f = (S.logsFilter || '').toLowerCase();
   const lines = (d.lines || []).filter(l => !f || l.toLowerCase().includes(f));
   if ($('wsub-basalt_logs')) $('wsub-basalt_logs').textContent = d.source || '';
@@ -2457,6 +2614,7 @@ function _fitBadgeHtml(fit, includeEst=false) {
 }
 
 function _fmtCount(n) {
+  if (n == null) return '—';
   const v = Number(n || 0);
   if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
   if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
@@ -2728,7 +2886,8 @@ function _openByAutoUrl(raw) {
 async function openModelDownloadModal(entry, inspectTarget=null) {
   const repoQuery = inspectTarget || entry.id || entry.source || '';
   const org = (entry.id && entry.id.includes('/')) ? entry.id.split('/')[0] : (entry.creator || 'AI');
-  S.modal = { kind: 'model', repoId: entry.id || repoQuery, entry };
+  const reqId = (S.modalReqSeq = (S.modalReqSeq || 0) + 1);
+  S.modal = { kind: 'model', repoId: entry.id || repoQuery, entry, reqId };
   $('awxModalTitle').textContent = `MODEL INSPECTOR & INSTALLER · ${entry.id || repoQuery}`;
   $('awxModalLed').className = 'led green';
   $('awxModalOverlay').classList.add('open');
@@ -2810,7 +2969,7 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
 
   try {
     const info = await api('/api/install/hf-inspect', 'POST', { repo: repoQuery, includeCompanions: true });
-    if (!S.modal || S.modal.kind !== 'model') return;
+    if (!S.modal || S.modal.kind !== 'model' || S.modal.reqId !== reqId) return;
     S.modal.repoId = info.repo;
     $('awxModalTitle').textContent = `MODEL INSPECTOR & INSTALLER · ${info.repo}`;
     const area = $('modInspectArea');
@@ -2818,21 +2977,25 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
 
     const renderFileRow = (f, idx, group) => {
       const fBadge = _fitBadgeHtml({ tier: f.fitTier, badge: f.fitBadge });
+      const shards = Array.isArray(f.shards) && f.shards.length > 1 ? f.shards : null;
+      const relPath = f.relDir ? `${f.relDir}${f.name}` : (f.path && f.path.includes('/') ? f.path : f.name);
+      const btnLbl = shards ? `Download (${shards.length} shards)` : 'Download';
       return `
         <div class="file-row ${f.recommended ? 'rec' : (f.highlighted ? 'hi' : '')}">
           <div style="min-width:0;flex:1;">
             <div class="row" style="gap:5px;">
-              <strong class="mono" style="font-size:12px;word-break:break-all;">${esc(f.name)}</strong>
+              <strong class="mono" style="font-size:12px;word-break:break-all;">${esc(relPath)}</strong>
               ${f.recommended ? '<span class="badge green">★ BEST FIT</span>' : ''}
+              ${shards ? `<span class="badge">${shards.length} SHARDS</span>` : ''}
               ${f.highlighted ? '<span class="badge">PASTED FILE</span>' : ''}
             </div>
             <div class="mono muted" style="font-size:11px;margin-top:2px;">
-              ${f.sizeGb.toFixed(2)} GB${f.sha256 ? ` · SHA-256 ${esc(f.sha256.slice(0, 10))}...` : ''}
+              ${f.sizeGb.toFixed(2)} GB${shards ? ` total (${shards.length} files queued together)` : (f.sha256 ? ` · SHA-256 ${esc(f.sha256.slice(0, 10))}...` : '')}
             </div>
           </div>
           <div class="row" style="gap:6px;flex-shrink:0;">
             ${fBadge}
-            <button class="hud-btn ${f.recommended ? 'primary' : ''}" data-dl-group="${group}" data-dl-idx="${idx}" style="padding:4px 10px;">Download</button>
+            <button class="hud-btn ${f.recommended ? 'primary' : ''}" data-dl-group="${group}" data-dl-idx="${idx}" style="padding:4px 10px;">${btnLbl}</button>
           </div>
         </div>
       `;
@@ -2840,6 +3003,7 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
 
     const wf = info.weightFiles || [];
     const mm = info.mmprojFiles || [];
+    const aux = info.auxFiles || [];
     const comps = info.companionRepos || [];
     const oth = info.otherFiles || [];
 
@@ -2859,6 +3023,10 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
       ${mm.length ? `
         <div class="mono" style="font-size:11px;color:var(--cyan);font-weight:700;margin:8px 0 5px;">OPTIONAL VISION PROJECTOR (MMPROJ · ${mm.length})</div>
         <div style="margin-bottom:10px;">${mm.map((f, i) => renderFileRow(f, i, 'm')).join('')}</div>
+      ` : ''}
+      ${aux.length ? `
+        <div class="mono" style="font-size:11px;color:var(--muted);font-weight:700;margin:8px 0 5px;">OPTIONAL ADAPTERS / DRAFTERS (LORA / DFLASH · ${aux.length})</div>
+        <div style="margin-bottom:10px;">${aux.map((f, i) => renderFileRow(f, i, 'a')).join('')}</div>
       ` : ''}
       ${comps.length ? `
         <div class="mono" style="font-size:11.5px;color:var(--emerald);font-weight:700;margin:8px 0 6px;">READY-TO-DOWNLOAD GGUF REPOS FOR THIS MODEL (${comps.length})</div>
@@ -2892,7 +3060,7 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
     area.querySelectorAll('[data-dl-group]').forEach(btn => btn.addEventListener('click', async () => {
       const grp = btn.dataset.dlGroup;
       const idx = Number(btn.dataset.dlIdx);
-      const list = grp === 'w' ? wf : (grp === 'm' ? mm : oth);
+      const list = grp === 'w' ? wf : (grp === 'm' ? mm : (grp === 'a' ? aux : oth));
       const fileObj = list[idx];
       if (!fileObj) return;
       const destVal = ($('modDestDir') ? $('modDestDir').value.trim() : '') || S.libDestDir;
@@ -2901,28 +3069,32 @@ async function openModelDownloadModal(entry, inspectTarget=null) {
         return;
       }
       S.libDestDir = destVal;
+      const targets = Array.isArray(fileObj.shards) && fileObj.shards.length > 1 ? fileObj.shards : [fileObj];
       btn.disabled = true;
-      btn.textContent = 'Starting...';
+      btn.textContent = targets.length > 1 ? `Starting ${targets.length}...` : 'Starting...';
       try {
-        await api('/api/install/download', 'POST', {
-          repo: info.repo,
-          filename: fileObj.path,
-          destDir: destVal,
-          revision: info.revision || 'main',
-          expectedSize: fileObj.sizeBytes,
-          expectedSha256: fileObj.sha256,
-        });
-        toast(`Downloading ${fileObj.name} to ${destVal}`);
-        btn.textContent = 'Queued ✓';
+        for (const t of targets) {
+          await api('/api/install/download', 'POST', {
+            repo: info.repo,
+            filename: t.path,
+            destDir: destVal,
+            revision: info.revision || 'main',
+            expectedSize: t.sizeBytes,
+            expectedSha256: t.sha256,
+          });
+        }
+        toast(targets.length > 1 ? `Downloading ${targets.length} shards of ${fileObj.name} to ${destVal}` : `Downloading ${fileObj.name} to ${destVal}`);
+        btn.textContent = targets.length > 1 ? `Queued ${targets.length} ✓` : 'Queued ✓';
         await pollInstallJobs(true);
       } catch (e) {
         btn.disabled = false;
-        btn.textContent = 'Download';
+        btn.textContent = targets.length > 1 ? `Download (${targets.length} shards)` : 'Download';
         toast(e.message, 'err');
       }
     }));
     await pollInstallJobs(true);
   } catch (e) {
+    if (!S.modal || S.modal.kind !== 'model' || S.modal.reqId !== reqId) return;
     const area = $('modInspectArea');
     if (area) area.innerHTML = `<div class="load-box err"><div class="mono" style="font-size:12px;color:var(--red);">${esc(e.message)}</div></div>`;
   }
@@ -3029,7 +3201,7 @@ async function openGitHubCloneModal(repo) {
   await pollInstallJobs(true);
 }
 
-// 10. MODEL & REPO LIBRARY (178+ VERIFIED MODELS, 42 GITHUB REPOS, HARDWARE-FIT & LIVE SEARCH)
+// 10. MODEL & REPO LIBRARY (180+ VERIFIED MODELS, 44 GITHUB REPOS, HARDWARE-FIT & LIVE SEARCH)
 async function renderModelLibraryPanel() {
   const body = $('wbody-model_library');
   if (!body) return;
@@ -3237,6 +3409,7 @@ function _renderLibraryRows() {
     const isDs = S.libMode === 'datasets';
     const avatar = isRepo ? `/api/gh-avatar/${encodeURIComponent(org)}` : `/api/org-avatar/${encodeURIComponent(org)}`;
     const isGguf = !isRepo && !isDs && (e.readyGguf || /gguf/i.test(e.id || ''));
+    const isBasalt = !isRepo && !isDs && (e.readyBasalt || /basalt/i.test(e.id || ''));
     return `<div class="lib-item" data-li="${i}">
       <img class="lib-thumb" loading="lazy" src="${avatar}" alt="${esc(org)}">
       <div class="lib-info">
@@ -3244,7 +3417,7 @@ function _renderLibraryRows() {
           <strong class="mono" style="font-size:12.5px;word-break:break-word;">${esc(e.id)}</strong>
           <div class="row" style="gap:4px;flex-shrink:0;">
             ${isRepo ? `<span class="badge green">&#9733; ${_fmtCount(e.stars)}</span><span class="badge">${esc(e.category)}</span>` : ''}
-            ${!isRepo && !isDs ? `${isGguf ? '<span class="badge green">GGUF</span>' : ''}${_fitBadgeHtml(e.fit, true)}` : ''}
+            ${!isRepo && !isDs ? `${isBasalt ? '<span class="badge cyan">BASALT</span>' : ''}${isGguf ? '<span class="badge green">GGUF</span>' : ''}${_fitBadgeHtml(e.fit, true)}` : ''}
             ${isDs ? `<span class="badge">${esc(e.category || 'dataset')}</span>` : ''}
           </div>
         </div>
@@ -3575,7 +3748,7 @@ function renderUpdateCenterPanel() {
   }
 }
 
-// 15. SKILLS & WORKFLOW TEMPLATES (13 BUNDLED)
+// 15. SKILLS & WORKFLOW TEMPLATES (15 BUNDLED)
 async function renderSkillsPanel() {
   const body = $('wbody-skills_lib');
   if (!body) return;
@@ -3771,14 +3944,36 @@ function updateHudBar() {
     const phase = m.state || (m.ready ? 'running' : 'stopped');
     const tps = t && t.engine && t.engine.summary && t.engine.summary.decodeTps != null ? ` · ${Number(t.engine.summary.decodeTps).toFixed(1)} T/S` : '';
     $('hudModelLed').className = 'led ' + (phase === 'running' ? 'green' : (phase === 'starting' ? 'amber' : (phase === 'error' || phase === 'conflict' ? 'red' : '')));
-    $('hudModelTxt').textContent = `${(active.model.backend || 'model').toUpperCase()}: ${phase.toUpperCase()}${tps}`;
+    const target = cloudTarget();
+    if (target) {
+      $('hudModelTxt').textContent = target + ' · ' + (cloudRows(target)[0]?.effectiveTps ?? '—') + ' T/S';
+      $('hudModelLed').className = 'led cyan';
+      $('hudModel').className = 'tel-pill live';
+      return;
+    }
+    $('hudModelTxt').textContent = S.modelLoad ? S.modelLoad.label + ' · ' + S.modelLoad.kind : S.quickUserPicked ? targetLabel() + ' · SELECTED' : `${targetLabel()} · ${phase.toUpperCase()}${phase === 'running' ? tps : ''}`;
     $('hudModel').className = 'tel-pill ' + (phase === 'running' ? 'live' : (phase === 'starting' ? 'warn' : ''));
   }
 }
 
 async function refreshOverview(silent=false) {
   try {
-    S.overview = await api('/api/overview');
+    const seq = S.overviewSeq = (S.overviewSeq || 0) + 1;
+    const overview = await api('/api/overview');
+    if (seq < (S.appliedSeq || 0)) return;
+    S.appliedSeq = seq;
+    S.overview = overview;
+    if (!S.modelLoad && overview.model?.state === 'starting' && (!S.monitorTarget || S.monitorTarget === 'local')) {
+      beginModelTransition('starting', overview.state.active.model.modelId);
+    }
+    const profileKey = JSON.stringify([S.overview.state.activeId, S.overview.state.active.model.modelId, S.overview.state.active.model.backend]);
+    if (S.profileKey && S.profileKey !== profileKey) {
+      S.monitorData = null;
+      S.logsData = null;
+      if (S.telemetry) S.telemetry.engine = null;
+      S.quickUserPicked = false;
+    }
+    S.profileKey = profileKey;
     if (S.overview.opencodeWeb && S.overview.opencodeWeb.url) S.ocUrl = S.overview.opencodeWeb.url;
     if (S.overview.telemetry) ingestTelemetry(S.overview.telemetry);
     const m = (S.overview && S.overview.model) || {};
@@ -3797,16 +3992,14 @@ async function refreshOverview(silent=false) {
       } else if (srvPhase === 'error' || srvPhase === 'conflict') {
         S.modelLoad = null;
         S.modelError = m.detail || m.message || 'Model failed to start.';
-      } else if (S.modelLoad.kind === 'starting' && srvPhase === 'stopped' && elapsedSec > 18) {
+      } else if (S.modelLoad.kind === 'starting' && srvPhase === 'stopped' && !S.modelLoad.pending && elapsedSec > 18) {
         // Server exited unexpectedly during startup
         S.modelLoad = null;
         S.modelError = m.detail || 'Server process exited before becoming ready. Check Engine Live Log Stream.';
       }
     }
-    updateHudBar();
-    renderRuntimePanel();
+    refreshTarget();
     renderGpuMatrixPanel();
-    renderBasaltEnginePanel();
     renderSysTelemetryPanel();
     renderH3Panel();
   } catch (e) { if (!silent) toast(e.message, 'err'); }
@@ -3825,7 +4018,9 @@ function ingestTelemetry(t) {
 async function pollTelemetry() {
   if (document.visibilityState !== 'visible') return;
   try {
+    const key = S.profileKey;
     const t = await api('/api/telemetry');
+    if (key !== S.profileKey) return;
     ingestTelemetry(t);
     updateHudBar();
     renderGpuMatrixPanel();
@@ -3837,8 +4032,15 @@ async function pollTelemetry() {
 
 async function pollBasaltMonitor() {
   if (document.visibilityState !== 'visible') return;
-  if ($('wbody-basalt_requests')) {
-    try { S.monitorData = await api('/api/basalt/monitor'); renderBasaltRequestsPanel(); } catch {}
+  if ($('wbody-basalt_requests') || $('wbody-opencode_tele')) {
+    const key = S.profileKey;
+    try {
+      const data = await api('/api/basalt/monitor');
+      if (key !== S.profileKey) return;
+      S.monitorData = data;
+      renderBasaltRequestsPanel();
+      renderOpenCodeTelePanel();
+    } catch {}
   }
   if ($('wbody-basalt_logs') && !S.logsPaused) {
     try { S.logsData = await api('/api/basalt/logs'); renderBasaltLogsPanel(); } catch {}
@@ -3850,8 +4052,11 @@ async function pollLoadingState() {
   const m = (S.overview && S.overview.model) || {};
   const srvPhase = m.state || (m.ready ? 'running' : 'stopped');
   if (S.modelLoad || srvPhase === 'starting' || srvPhase === 'stopping') {
+    renderRuntimePanel();
+    if (S.pollingLoad) return;
+    S.pollingLoad = true;
     try { S.logsData = await api('/api/basalt/logs'); } catch {}
-    await refreshOverview(true);
+    try { await refreshOverview(true); } finally { S.pollingLoad = false; }
     if ($('wbody-basalt_logs') && !S.logsPaused) renderBasaltLogsPanel();
   }
 }
@@ -3871,7 +4076,9 @@ setInterval(pollLoadingState, 1500);
 setInterval(() => pollInstallJobs(false), 1500);
 setInterval(() => pollNocaStatus(false), 3000);
 setInterval(pollBasaltMonitor, 4000);
-setInterval(pollOpenCodeTele, 4000);
+loadCloudModels();
+setInterval(pollOpenCodeTele, 2000);
+document.addEventListener('visibilitychange', pollOpenCodeTele);
 setInterval(pollBenchmark, 750);
 setInterval(() => { if (document.visibilityState === 'visible') refreshOverview(true); }, 10000);
 </script>

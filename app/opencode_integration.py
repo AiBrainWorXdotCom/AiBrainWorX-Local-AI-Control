@@ -459,12 +459,77 @@ def _is_local_provider(provider_id: str) -> bool:
     )
 
 
+def _provider_kind(provider_id: str) -> str:
+    p = (provider_id or '').lower()
+    if _is_local_provider(p):
+        return 'local'
+    if 'openrouter' in p:
+        return 'openrouter'
+    if p.startswith('opencode'):
+        return 'opencode'
+    return 'cloud'
+
+
 def _display_local_model_id(provider_id: str, model_id: str, active_model_id: str) -> str:
     p = (provider_id or '').lower()
     m = str(model_id or '')
     if p == 'aibrainworx-active' and m in ('', 'current', 'aibrainworx-active') and active_model_id:
         return active_model_id
     return m
+
+
+def response_metrics(database=None, title=None):
+    """Read per-generation counters only. Session totals span multiple turns."""
+    import sqlite3
+    from contextlib import closing
+    path = database or Path(os.environ.get('OPENCODE_DB') or
+                            Path.home() / '.local/share/opencode/opencode.db')
+    if not path.is_file():
+        return []
+    records = []
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=.3)) as db:
+            query = """SELECT m.id,m.session_id,m.time_created,
+                json_extract(m.data,'$.model.providerID'),json_extract(m.data,'$.model.id'),
+                json_extract(m.data,'$.tokens'),json_extract(m.data,'$.time'),
+                json_extract(m.data,'$.cost'),json_extract(m.data,'$.finish'),
+                json_extract(m.data,'$.error.status'),
+                json_extract(m.data,'$.error.message') LIKE 'Free usage limit reached%'
+                FROM session_message m WHERE m.type='assistant'"""
+            if title:
+                query += " AND m.session_id IN (SELECT id FROM session_v2 WHERE title=?)"
+            for mid, sid, created, provider, model, usage, timing, cost, finish, status, quota in db.execute(
+                    query + " ORDER BY m.rowid DESC LIMIT 120", (title,) if title else ()):
+                if not provider or not model:
+                    continue
+                tok, tm = json.loads(usage or '{}'), json.loads(timing or '{}')
+                start = tm.get('created') or created
+                first, end = tm.get('firstToken'), tm.get('completed')
+                duration = (end - start) / 1000 if end and end > start else None
+                output = int(tok.get('output') or 0)
+                reasoning = int(tok.get('reasoning') or 0)
+                records.append(dict(id=mid, sessionId=sid, provider=provider, modelId=model,
+                    isRemote=not _is_local_provider(provider), kind=_provider_kind(provider),
+                    updatedMs=end or start, durationS=duration, cost=cost or 0,
+                    ttftS=(first-start)/1000 if first and first >= start else None,
+                    inputTokens=tok.get('input') or 0, outputTokens=output, reasoningTokens=reasoning,
+                    cacheReadTokens=(tok.get('cache') or {}).get('read') or 0,
+                    effectiveTps=round((output+reasoning)/duration, 1) if duration and finish != 'error' else None,
+                    errorStatus=status if isinstance(status, int) else None, freeLimit=bool(quota),
+                    finish=finish or ('completed' if end else 'streaming')))
+    except (sqlite3.Error, ValueError, TypeError, OSError):
+        return []
+    return records
+
+
+def cloud_models(config):
+    cli = cli_executable(config)
+    if not cli:
+        return []
+    proc = subprocess.run([str(cli), 'models'], capture_output=True, encoding='utf8',
+                          timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return sorted({line.strip() for line in proc.stdout.splitlines()
+                   if re.fullmatch(r'(openrouter|opencode)/[a-zA-Z0-9_.:/+-]+', line.strip())})
 
 
 def telemetry(config: dict, days: int = 0) -> dict:
@@ -493,13 +558,17 @@ def telemetry(config: dict, days: int = 0) -> dict:
             raw = json.loads(p1.stdout)
             items = raw.get('data') if isinstance(raw, dict) else raw
             if isinstance(items, list):
-                for s in items[:10]:
+                for s in items:
                     if not isinstance(s, dict):
                         continue
                     m = s.get('model') or {}
                     tok = s.get('tokens') or {}
                     cache = tok.get('cache') or {}
                     tm = s.get('time') or {}
+                    if tm.get('archived') or s.get('parentID'):
+                        continue
+                    if len(sessions_out) >= 10:
+                        break
                     busy_ms = tm.get('busy')
                     idle_ms = tm.get('idle')
                     dur_s = None
@@ -518,6 +587,7 @@ def telemetry(config: dict, days: int = 0) -> dict:
                         modelId=_display_local_model_id(prov, raw_mid, active_model_id),
                         variant=str(m.get('variant') or ''),
                         isRemote=bool(prov and not _is_local_provider(prov)),
+                        kind=_provider_kind(prov),
                         agent=str(s.get('agent') or ''),
                         outcome=str(s.get('outcome') or ''),
                         cost=float(s.get('cost') or 0.0),
@@ -576,6 +646,7 @@ def telemetry(config: dict, days: int = 0) -> dict:
                     modelId=_display_local_model_id(prov, raw_mid, active_model_id),
                     variant=str(m.get('variant') or ''),
                     isRemote=bool(prov and not _is_local_provider(prov)),
+                    kind=_provider_kind(prov),
                     steps=int(row.get('steps') or 0),
                     inputTokens=int(rt.get('input') or 0),
                     outputTokens=int(rt.get('output') or 0),
@@ -586,7 +657,19 @@ def telemetry(config: dict, days: int = 0) -> dict:
     except Exception:
         pass
 
+    responses = response_metrics()
+    by_session = {}
+    for response in responses:
+        by_session.setdefault(response['sessionId'], response)
+    for session in sessions_out:
+        turn = by_session.get(session['id'])
+        session['effectiveTps'] = None
+        session['durationS'] = None
+        if turn and turn['provider'] == session['provider'] and (turn['modelId'] == session['modelId'] or session['provider'] == 'aibrainworx-active'):
+            for key in ('effectiveTps', 'durationS', 'inputTokens', 'outputTokens', 'reasoningTokens'):
+                session[key] = turn[key]
     result = dict(
+        responses=responses,
         online=bool(latest or totals),
         detail='Live OpenCode session & model telemetry (remote + local).' if (latest or totals) else 'No OpenCode telemetry recorded yet.',
         latest=latest,

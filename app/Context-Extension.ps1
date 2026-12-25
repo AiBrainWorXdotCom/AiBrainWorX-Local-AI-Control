@@ -80,7 +80,7 @@ try {
     $listening = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $port }).Count -gt 0
     $running = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object {
         $_.ExecutablePath -eq $settings.NodeExecutable -and $_.CommandLine -and
-        $_.CommandLine.Contains($settings.HarnessEntry) -and $_.CommandLine -match ('(?:^|\s)--port\s+'+[regex]::Escape([string]$port)+'(?:\s|$)')
+        $settings.HarnessEntry -and $_.CommandLine.Contains($settings.HarnessEntry) -and $_.CommandLine -match ('(?:^|\s)--port\s+'+[regex]::Escape([string]$port)+'(?:\s|$)')
     }).Count -gt 0
     if ($listening -or $running) { throw 'Stop Harness and wait for it to close before changing this extension.' }
     $current = Invoke-AwxOperation $settings $ConfigPath 'state'
@@ -102,9 +102,10 @@ try {
     $canReenable = $choice -eq '1' -and $data -and $data.dependencies.'billion-context' -ceq '0.1.212' -and (Test-Path -LiteralPath $installedFile -PathType Leaf)
     if ($choice -eq '1' -and -not $canReenable) {
         if (-not (Get-Command pnpm.cmd -ErrorAction SilentlyContinue)) { throw 'Install pnpm or rerun launcher setup first.' }
-        foreach ($file in @($settings.NodeExecutable, $settings.HarnessEntry)) {
+        foreach ($file in @($settings.NodeExecutable, $settings.HarnessEntry) | Where-Object { $_ }) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Harness or Node is missing. Run launcher setup first.' }
         }
+        if (-not $settings.NodeExecutable -or -not $settings.HarnessEntry) { throw 'Harness or Node is missing. Run launcher setup first.' }
     }
     if (Test-Path -LiteralPath $manifest -PathType Leaf) {
         # Keep a recoverable copy of both metadata files before invoking DSH's package manager.

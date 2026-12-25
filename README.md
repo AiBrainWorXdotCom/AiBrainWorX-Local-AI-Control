@@ -11,7 +11,7 @@ Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)**
 > **New — Fullscreen Dockable Sci-Fi Web UI Workstation (Windows & Linux):**
 > - **Windows:** Run `Launch.cmd` (or `app/Launcher.ps1 -Action WebUI`).
 > - **Linux:** Run `chmod +x setup.sh launch.sh && ./setup.sh && ./launch.sh` ([Full Linux Guide](docs/linux.md)).
-> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, 1-click **Quick Load Local Model** with a live VRAM loading progress bar, embedded auto-paired **OpenCode Studio**, live **Basalt 1M** & **OpenCode Remote Telemetry**, the **Live Benchmark Arena**, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows & Linux, the **178-model + 42-GitHub-repo Library** with hardware-fit badges, live HF/GitHub search & SHA-256-verified in-launcher installer modals, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
+> Open `http://127.0.0.1:8085` for drag-and-drop dockable panels, 1-click **Quick Load Local Model** with a live VRAM loading progress bar, embedded auto-paired **OpenCode Studio**, live **Local & Cloud Response Telemetry**, the **Live Benchmark Arena**, universal **NVIDIA, AMD, and Intel** GPU auto-detection on Windows & Linux, the **180-model + 44-GitHub-repo Library** with hardware-fit badges, multi-shard GGUF grouping, live HF/GitHub search & SHA-256-verified in-launcher installer modals, and the **Settings** preset (local model folders, Update Center, Profiles & Prompts, Skills, Memory, Diagnostics, Plugins & LoRA preflight). [Full Web UI Workstation Guide](docs/web-ui-workstation.md).
 
 Download, extract and run from your chosen folder. No fixed launcher installation path or registry registration is required. Python, Node, model servers and weights are separate dependencies. Run **Setup.cmd on each PC**; this is not a standalone executable or a bundle of models.
 
@@ -28,7 +28,7 @@ Full release history: **[CHANGELOG.md](CHANGELOG.md)**
 - **NOCA Computer Agent + Live Windows Activity Overlay:** Model-agnostic desktop control on safe loopback HTTPS ports `8010/8011/8012` (DISARMED by default, zero Unreal/UEFN collision), Unreal & Blender MCP preconfiguration, durable `Pause / Stop / Resume / Start Fresh` controls, and a capture-excluded multi-monitor border/status/click-halo HUD (`app/noca_overlay.py`).
 - **Universal Telemetry & API Request Monitor:** Live Engine Monitor, Request Monitor, and OpenCode session telemetry across **all** local backends (`Basalt`, `llama.cpp`, `Strata`, `Ollama`, `LM Studio`, `Compatible`) — no longer Basalt-only.
 - **Active Model Router + Universal `reasoning_effort` Guard:** Loopback `/active/v1/*` auto-follows whichever model is loaded in the top-left panel and transparently maps or strips unsupported effort levels (`medium → high` on Qwen4, etc.).
-- **8-Stream Parallel HF Downloader:** Resumable `.part`-staged parallel HTTP Range transfers with exact byte-size and **SHA-256 verification** across **178 verified models** and **43 curated GitHub AI repos**.
+- **8-Stream Parallel HF Downloader:** Resumable `.part`-staged parallel HTTP Range transfers with grouped multi-shard GGUF bundles, exact byte-size and **SHA-256 verification** across **180 verified models** and **44 curated GitHub AI repos**.
 - **`llama.cpp` Vision Projector Auto-Detect & Hardened Blender Bridge:** Automatic `mmproj*.gguf` inference with cached `mtmd.dll` check, live `/props` vision probing, and optional read-only Blender inspection bridge guarding.
 
 ## December launcher update — Fullscreen Web UI Workstation
@@ -42,7 +42,7 @@ Full release history: **[CHANGELOG.md](CHANGELOG.md)**
 | **Vibe Code** | Quick-load any discovered local model with a live VRAM loading progress bar, auto-pair the embedded **OpenCode Studio** in dark `AMOLED` mode, and monitor per-GPU thermals, **Basalt 1M**, and **OpenCode Remote Telemetry**. |
 | **Benchmark** | Run 6 deterministic local speed, reasoning, instruction-following, and long-context retrieval suites with a live streaming scoreboard and persisted leaderboard (HumanEval is disabled pending sandboxed execution). |
 | **Telemetry Ops** | Watch the 3-column monitoring wall: GPU, CPU/RAM/disk, Basalt 1M engine, API Request Monitor, live logs, OpenCode remote usage, and MiniMax H3 handoff. |
-| **Model Lab** | Browse **178 verified models** & **42 curated GitHub repos** (plus unrestricted live HF/GitHub search and `+ URL`), filter by **`Fits My Rig`** / **`VRAM Only`** for your detected GPUs, download SHA-256-verified GGUF/Basalt quants or clone GitHub repos inside spacious popup modals, configure multi-GPU splits, and chat directly over loopback. |
+| **Model Lab** | Browse **180 verified models** & **44 curated GitHub repos** (plus unrestricted live HF/GitHub search and `+ URL`), filter by **`Fits My Rig`** / **`VRAM Only`** for your detected GPUs, download SHA-256-verified GGUF/Basalt quants (with 1-click grouped multi-shard GGUF bundles) or clone GitHub repos inside spacious popup modals, configure multi-GPU splits, and chat directly over loopback. |
 | **Settings** | Manage local model folders (`ModelRoots`), engine & H3 paths, project profiles & prompt presets, sampling, read-only Update Center, **15 bundled/reference skills**, **NOCA Computer Agent** (native Unreal Engine & Blender desktop control with safety arming & Emergency Stop), SQLite Memory, Diagnostics, Plugins & Training preflight. |
 | **Focus** | Distraction-free coding with `OpenCode Studio`, `Model & OpenCode Control`, and `Basalt 1M Engine Monitor`. |
 
@@ -52,13 +52,13 @@ Full release history: **[CHANGELOG.md](CHANGELOG.md)**
 
 ![Live Benchmark Arena mid-run streaming at 101.9 tok/s with both RTX 3060 GPUs active](media/aibrainworx-webui-benchmark-live.png)
 
-![Model Lab showing Quick Load Local Model, Models & Multi-GPU Config, Direct Local Chat, and 178-model Library with Fits My Rig hardware badges](media/aibrainworx-webui-model-lab.png)
+![Model Lab showing Quick Load Local Model, Models & Multi-GPU Config, Direct Local Chat, and 180-model Library with Fits My Rig hardware badges](media/aibrainworx-webui-model-lab.png)
 
 ![Spacious Model Inspector & Installer modal showing exact GGUF quantizations, BEST FIT & FITS VRAM badges, SHA-256 hashes, and destination folder picker](media/aibrainworx-webui-hf-installer.png)
 
-![Model & Repo Library switched to 42 curated GitHub AI repositories with owner logos, star counts, and 1-click GitHub Cloner modal](media/aibrainworx-webui-github-repos.png)
+![Model & Repo Library switched to 44 curated GitHub AI repositories with owner logos, star counts, and 1-click GitHub Cloner modal](media/aibrainworx-webui-github-repos.png)
 
-![Settings preset showing Local Model Folders, Profiles & Prompts, Read-Only Update Center, 13 Bundled Skills, and Live Diagnostics](media/aibrainworx-webui-settings.png)
+![Settings preset showing Local Model Folders, Profiles & Prompts, Read-Only Update Center, 15 Bundled Skills, and Live Diagnostics](media/aibrainworx-webui-settings.png)
 
 ![Add Panel drawer with L/M/R/B dock placement buttons](media/aibrainworx-webui-add-panel.png)
 
@@ -84,7 +84,7 @@ The launcher is a **portable source package** — no registry registration, no f
 3. **Launch the Workstation:** Double-click **`Launch.cmd`**. It starts the loopback Web UI server on **`http://127.0.0.1:8085`** and opens your browser automatically.
 4. **Load Your First Model (or Download One Inside the Launcher):**
    - **Already have `.gguf` / `.basalt` files?** Click **`+ Add Model Folder`** right inside **Model & OpenCode Control** (or in **`Settings`**), pick your model in the **Quick Load Local Model** dropdown, and click **`Load & Start`**. A live loading progress bar tracks elapsed time, VRAM allocation, and engine startup logs until ready.
-   - **Need a model or engine?** Click **`Download Models`** (or **`Model Lab`**) → toggle **`Fits My Rig`** to see models matched to your detected GPU VRAM, click any model to inspect its exact quantizations (**`★ BEST FIT`** highlighted) and download with **8-stream parallel HTTP Range**, `.part` staging, zero-loss resume, and **SHA-256 verification**, then click **`Load & Start`** — or switch to **`GitHub Repos (43)`** / **`+ URL`** to clone any open-source engine or paste any Hugging Face / GitHub URL directly.
+   - **Need a model or engine?** Click **`Download Models`** (or **`Model Lab`**) → toggle **`Fits My Rig`** to see models matched to your detected GPU VRAM, click any model to inspect its exact quantizations (**`★ BEST FIT`** highlighted, multi-shard GGUFs grouped into 1-click bundles) and download with **8-stream parallel HTTP Range**, `.part` staging, zero-loss resume, and **SHA-256 verification**, then click **`Load & Start`** — or switch to **`GitHub Repos (44)`** / **`+ URL`** to clone any open-source engine or paste any Hugging Face / GitHub URL directly.
 
 > Need troubleshooting, manual `winget` commands, or recovery steps? See [First-Time Windows Setup & Recovery](docs/first-run.md).
 
@@ -242,7 +242,7 @@ This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `L
 
 ## Small PCs through powerful workstations
 
-The model library now contains **178 verified model profiles** and **43 curated GitHub AI repositories** (including small Gemma 4 candidates, Qwen4, Muse-Glimmer-1.5, TTS, ASR, vision, OCR, embeddings, video `MiniMax H3` / `LTX-2.5` / `Wan 2.2`, and frontier research references) — updated December 2026 with Hugging Face–verified revisions, cached owner logos, **8-stream parallel HTTP Range downloads**, SHA-256 verification, and hardware-fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`, `★ BEST FIT`). Read summaries, context limits, licenses and local-use notes inside the launcher before choosing a download. Nothing downloads or clones automatically without your click.
+The model library now contains **180 verified model profiles** and **44 curated GitHub AI repositories** (including small Gemma 4 candidates, Qwen4, `jesdga/Qwen4-35B-A3B-Basalt`, Muse-Glimmer-1.5, TTS, ASR, vision, OCR, embeddings, video `MiniMax H3` / `LTX-2.5` / `Wan 2.2`, EffectCraft, and frontier research references) — updated December 2026 with Hugging Face–verified revisions, cached owner logos, **8-stream parallel HTTP Range downloads**, grouped multi-shard GGUF bundles, SHA-256 verification, and hardware-fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`, `★ BEST FIT`). Read summaries, context limits, licenses and local-use notes inside the launcher before choosing a download. Nothing downloads or clones automatically without your click.
 
 | Starting point | Models to investigate, not fit guarantees |
 | --- | --- |
@@ -297,7 +297,7 @@ Stop Harness before switching profiles or model settings. Existing terminals ret
 
 ## Optional Unreal tools
 
-Five fixed inspection operations cover project status, actor list, actor details, editor selection and asset search. The bridge cannot edit or save maps. Nine original [workflow skills](skills/README.md) (13 catalog entries total), including four Unreal guides and the new `awx-local-video-h3` local video & dual-GPU handoff skill, cover development, source investigation, Epic research, MCP diagnostics and local H3 rendering. Unreal and its Python plugin are installed separately. See the [setup tutorial](docs/tutorial.md).
+Five fixed inspection operations cover project status, actor list, actor details, editor selection and asset search. The bridge cannot edit or save maps. Eleven original [workflow skills](skills/README.md) (15 catalog entries total), including four Unreal guides and the new `awx-local-video-h3` local video & dual-GPU handoff skill, cover development, source investigation, Epic research, MCP diagnostics and local H3 rendering. Unreal and its Python plugin are installed separately. See the [setup tutorial](docs/tutorial.md).
 
 ## Training, datasets and platform templates
 
@@ -318,6 +318,7 @@ powershell -NoProfile -File Tests/Check-SetupPrerequisites.ps1
 powershell -NoProfile -File Tests/Check-SetupIsolation.ps1
 powershell -NoProfile -File Tests/Check-StrataRuntimeSetup.ps1
 powershell -NoProfile -File Tests/Check-ClientLaunch.ps1
+powershell -NoProfile -File Tests/Check-OptionalClients.ps1
 powershell -NoProfile -File Tests/Check-ModelLifecycle.ps1
 powershell -NoProfile -File Tests/Check-WorkflowCatalog.ps1
 python Tests/check_public_files.py

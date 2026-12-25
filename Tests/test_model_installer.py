@@ -243,6 +243,43 @@ class TestModelInstaller(unittest.TestCase):
             self.assertIn('basalt', backends_found)
             self.assertFalse(res['needsFolder'])
 
+    def test_inspect_groups_multishard_gguf_and_separates_lora_and_dflash(self):
+        gb = 1024 ** 3
+        fake_meta = {'sha': 'abc123', 'gated': False, 'tags': ['license:apache-2.0'], 'downloads': 100, 'likes': 10}
+        fake_tree = [
+            {'type': 'file', 'path': 'demo-Q4_K_M-00001-of-00002.gguf', 'size': 22 * gb, 'lfs': {'size': 22 * gb, 'oid': 'a' * 64}},
+            {'type': 'file', 'path': 'demo-Q4_K_M-00002-of-00002.gguf', 'size': 13 * gb, 'lfs': {'size': 13 * gb, 'oid': 'b' * 64}},
+            {'type': 'file', 'path': 'demo-LoRA.gguf', 'size': 100 * 1024 * 1024, 'lfs': {'size': 100 * 1024 * 1024, 'oid': 'c' * 64}},
+            {'type': 'file', 'path': 'dflash-demo-Q4_K.gguf', 'size': 1 * gb, 'lfs': {'size': 1 * gb, 'oid': 'd' * 64}},
+            {'type': 'file', 'path': 'mmproj-demo-F16.gguf', 'size': 900 * 1024 * 1024, 'lfs': {'size': 900 * 1024 * 1024, 'oid': 'e' * 64}},
+        ]
+        fake_hw = {'totalVramGb': 24.0, 'ramTotalGb': 32.0, 'label': '2x RTX 3060 · 24.0 GB VRAM · 32 GB RAM'}
+
+        def fake_get_json(url, timeout=12, extra_headers=None):
+            return fake_tree if '/tree/' in url else fake_meta
+
+        with patch.object(mi, '_http_get_json', side_effect=fake_get_json), \
+             patch.object(mi, 'detect_hardware_summary', return_value=fake_hw):
+            res = mi.inspect_hf_repo('owner/demo-GGUF', include_companions=False)
+
+        self.assertEqual(len(res['weightFiles']), 1)
+        bundle = res['weightFiles'][0]
+        self.assertEqual(bundle['name'], 'demo-Q4_K_M.gguf')
+        self.assertEqual(bundle['shardCount'], 2)
+        self.assertEqual(bundle['sizeBytes'], 35 * gb)
+        # Combined 35 GB exceeds 24 GB VRAM -> VRAM+RAM offload, NOT FITS VRAM
+        self.assertEqual(bundle['fitTier'], 'fits_offload')
+        self.assertEqual([s['path'] for s in bundle['shards']], [
+            'demo-Q4_K_M-00001-of-00002.gguf',
+            'demo-Q4_K_M-00002-of-00002.gguf',
+        ])
+        self.assertEqual(len(res['mmprojFiles']), 1)
+        self.assertEqual(len(res['auxFiles']), 2)
+
+        payload = web_ui._build_library_payload()
+        ids = {m['id'] for m in payload['models']}
+        self.assertIn('jesdga/Qwen4-35B-A3B-Basalt', ids)
+
 
 if __name__ == '__main__':
     unittest.main()
