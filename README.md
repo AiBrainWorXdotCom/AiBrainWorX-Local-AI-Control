@@ -19,7 +19,13 @@ Download, extract and run from your chosen folder. No fixed launcher installatio
 
 > **Normal-user follow-up:** Python setup now skips the optional `py.exe` launcher. Repairing an existing shared launcher could request administrator elevation and roll back an otherwise valid per-user install with error **1625**. The interpreter is installed for the current user; setup does not change Windows policies or other users' Python installations.
 
-[Product overview](https://aibrainworx.com/qwen-38-coder-12gb-gpu-ryzen5-strata-codex-unreal/) · [OpenSourceCoder.com model library](https://opensourcecoder.com/models/) · [MIT license](LICENSE) · [Security](SECURITY.md)
+[Watch v0.5.0 Showcase on YouTube](https://youtu.be/sgES33RZDZM) · [Product overview](https://aibrainworx.com/qwen-38-coder-12gb-gpu-ryzen5-strata-codex-unreal/) · [OpenSourceCoder.com model library](https://opensourcecoder.com/models/) · [MIT license](LICENSE) · [Security](SECURITY.md)
+
+## Watch the v0.5.0 Showcase Video
+
+[![Watch AiBrainWorX Model Launcher v0.5.0 Showcase on YouTube](media/aibrainworx-v0.5.0-video-thumb.png)](https://youtu.be/sgES33RZDZM)
+
+▶ **[Watch the full 4:24 walkthrough on YouTube](https://youtu.be/sgES33RZDZM)** — universal NVIDIA / AMD / Intel GPU telemetry, live model loading, Local + Cloud Response Monitor, Live Benchmark Arena, 8-stream SHA-256 GGUF & Basalt installer, 1-click GitHub repo cloner, vision auto-detect, and early NVIDIA NOCA preview.
 
 ## What's New in v0.5.0-alpha.1 — Highlights
 

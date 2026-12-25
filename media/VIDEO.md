@@ -1,5 +1,7 @@
 # Walkthrough source
 
+**Published showcase video:** [AiBrainWorX Model Launcher v0.5.0-alpha.1 Walkthrough on YouTube (`4:24`)](https://youtu.be/sgES33RZDZM) — thumbnail tracked at `media/aibrainworx-v0.5.0-video-thumb.png`.
+
 The graphics, live Web UI screenshots, and application-only captures in this
 folder are used to build our captioned walkthroughs and YouTube release videos.
 Rendered MP4 files stay outside Git so updates can replace them without
