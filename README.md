@@ -68,7 +68,7 @@ Full release history: **[CHANGELOG.md](CHANGELOG.md)**
 
 ![Add Panel drawer with L/M/R/B dock placement buttons](media/aibrainworx-webui-add-panel.png)
 
-[Detailed Web UI & Multi-GPU Workstation Guide](docs/web-ui-workstation.md) · [Linux Setup & Headless Guide](docs/linux.md) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
+[Detailed Web UI & Multi-GPU Workstation Guide](docs/web-ui-workstation.md) · [Agent Install & Config Guide](INSTALL_FOR_AGENTS.md) · [Linux Setup & Headless Guide](docs/linux.md) · [Illustrated walkthrough](docs/launcher-workstation.md) · [What's changed](CHANGELOG.md) · [Local video and H3 handoff](docs/local-video.md)
 
 ## Built by AiBrainWorX with Neon, Helium, and Astra
 

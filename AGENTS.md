@@ -1,5 +1,7 @@
 # Repository instructions
 
+For machine-adaptive installation, hardware/VRAM/pagefile probing, engine setup (`llama.cpp`, Basalt, Strata, Ollama, LM Studio, compatible APIs), `config.local.json` layout, and verification on any Windows or Linux PC, follow **[INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md)**.
+
 Keep setup paths, credentials, session logs, model weights and game assets out of
 Git. Actual installation paths belong in ignored `config.local.json`.
 
