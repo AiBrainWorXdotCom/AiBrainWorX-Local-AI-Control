@@ -1,3 +1,5 @@
+> **Edition note:** This repository contains the v0.5.0 Python Model Launcher edition, licensed under MIT. AiBrainWorX OpenSourceCoder is the newer Rust workstation developed separately. Features and measurements documented here apply to this edition and its stated test configuration.
+
 # AiBrainWorX Model Launcher
 
 Made by **AiBrainWorX**. **[OpenSourceCoder.com](https://opensourcecoder.com/)** is our website and developer hub for this launcher, model profiles, setup guides and open-source projects. [AiBrainWorX.com](https://aibrainworx.com/) publishes our AI research, news and hardware tests.
@@ -248,7 +250,7 @@ This repository runs natively on both **64-bit Windows 10/11** (`Setup.cmd` + `L
 
 ## Small PCs through powerful workstations
 
-The model library now contains **180 verified model profiles** and **44 curated GitHub AI repositories** (including small Gemma 4 candidates, Qwen4, `jesdga/Qwen4-35B-A3B-Basalt`, Muse-Glimmer-1.5, TTS, ASR, vision, OCR, embeddings, video `MiniMax H3` / `LTX-2.5` / `Wan 2.2`, EffectCraft, and frontier research references) — updated December 2026 with Hugging Face–verified revisions, cached owner logos, **8-stream parallel HTTP Range downloads**, grouped multi-shard GGUF bundles, SHA-256 verification, and hardware-fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`, `★ BEST FIT`). Read summaries, context limits, licenses and local-use notes inside the launcher before choosing a download. Nothing downloads or clones automatically without your click.
+Catalog inclusion does not mean a model was executed or validated on every device. The model library contains **180 catalogued model profiles** and **44 curated GitHub AI repositories** (including small Gemma 4 candidates, Qwen4, `jesdga/Qwen4-35B-A3B-Basalt`, Muse-Glimmer-1.5, TTS, ASR, vision, OCR, embeddings, video `MiniMax H3` / `LTX-2.5` / `Wan 2.2`, EffectCraft, and frontier research references) — updated December 2026 with Hugging Face metadata and revisions, cached owner logos, **8-stream parallel HTTP Range downloads**, grouped multi-shard GGUF bundles, SHA-256 verification, and hardware-fit badges (`FITS VRAM`, `VRAM+RAM`, `HEAVY`, `★ BEST FIT`). Read summaries, context limits, licenses and local-use notes inside the launcher before choosing a download. Nothing downloads or clones automatically without your click.
 
 | Starting point | Models to investigate, not fit guarantees |
 | --- | --- |
